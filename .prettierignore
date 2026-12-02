@@ -1,0 +1,7 @@
+node_modules
+dist
+coverage
+backend/data
+data-source
+package-lock.json
+.venv

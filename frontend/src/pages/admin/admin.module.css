@@ -1,0 +1,423 @@
+/* Estilos compartidos de las páginas (base tomada de portalRH). */
+.who {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 4px;
+  border-radius: 999px;
+  box-shadow: var(--neu-inset-sm);
+  font-size: 14px;
+  font-weight: 700;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--gradient);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.role {
+  color: var(--c-muted);
+  font-weight: 600;
+}
+
+/* Pestañas: control segmentado neumórfico dentro de una barra de vidrio. */
+.tabsBar {
+  position: sticky;
+  top: var(--header-h);
+  z-index: 25;
+  padding: 12px 20px;
+  background: rgb(237 241 247 / 70%);
+  backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid var(--glass-border);
+}
+.tabs {
+  display: flex;
+  gap: 6px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 6px;
+  overflow-x: auto;
+  border-radius: 16px;
+  background: var(--c-bg);
+  box-shadow: var(--neu-inset);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 16px;
+  border-radius: 11px;
+  color: var(--c-muted);
+  font-weight: 700;
+  font-size: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color 0.18s,
+    background 0.18s,
+    box-shadow 0.18s;
+}
+.tab:hover {
+  color: var(--c-text);
+}
+.tabActive,
+.tabActive:hover {
+  background: var(--c-bg);
+  color: var(--c-primary);
+  box-shadow: var(--neu-raised-sm);
+}
+
+.main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 28px 24px 64px;
+  outline: none;
+  animation: fade 0.3s var(--ease);
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.pageHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+.pageTitle {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+}
+.pageSub {
+  margin-top: 2px;
+  color: var(--c-muted);
+  font-size: 14px;
+}
+
+.panel {
+  border-radius: var(--radius-lg);
+  background: var(--c-bg);
+  box-shadow: var(--neu-raised);
+}
+
+.panel + .panel,
+.backLink + .panel {
+  margin-top: 22px;
+}
+
+.stack {
+  display: grid;
+  gap: 18px;
+  padding: 22px;
+}
+
+.sectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+/* ---- Buscador ---- */
+.searchBox {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+.searchLabel {
+  font-weight: 700;
+}
+.searchInputWrap {
+  position: relative;
+  max-width: 640px;
+}
+.searchIcon {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  transform: translateY(-50%);
+  color: var(--c-muted);
+  pointer-events: none;
+}
+.searchInput {
+  padding-left: 42px;
+  font-size: 16px;
+}
+
+/* ---- Tablas ---- */
+.tableWrap {
+  overflow-x: auto;
+  padding: 8px;
+}
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 6px;
+  font-size: 14px;
+}
+.table th,
+.table td {
+  padding: 10px 14px;
+  text-align: left;
+  vertical-align: middle;
+}
+.table th {
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--c-muted);
+}
+.table tbody td {
+  background: rgb(255 255 255 / 45%);
+  transition: background 0.15s;
+}
+.table tbody tr:hover td {
+  background: rgb(255 255 255 / 85%);
+}
+.table tbody td:first-child {
+  border-radius: 12px 0 0 12px;
+}
+.table tbody td:last-child {
+  border-radius: 0 12px 12px 0;
+}
+.table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mono {
+  font-variant-numeric: tabular-nums;
+  font-family: Consolas, 'Cascadia Mono', monospace;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.captionLeft {
+  padding: 4px 14px;
+  text-align: left;
+  font-weight: 700;
+}
+.slug {
+  font-size: 12px;
+  color: var(--c-muted);
+  overflow-wrap: anywhere;
+}
+.detail {
+  font-size: 12px;
+  color: var(--c-muted);
+  overflow-wrap: anywhere;
+}
+.personLink {
+  font-weight: 700;
+}
+
+/* Encabezado de columna ordenable: botón accesible por teclado. */
+.sortBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.sortBtn:hover {
+  color: var(--c-text);
+}
+
+/* ---- Expediente ---- */
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.personCard {
+  display: grid;
+  gap: 14px;
+  padding: 22px;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.facts div {
+  padding: 12px 16px;
+  border-radius: 14px;
+  box-shadow: var(--neu-inset-sm);
+}
+.facts dt {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--c-muted);
+}
+.facts dd {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 800;
+}
+.tableHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 22px 0;
+}
+.tableHead + p {
+  padding: 8px 22px 0;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+.filters .field {
+  min-width: 160px;
+}
+
+/* ---- Login: tarjeta de vidrio sobre el degradado de marca ---- */
+.loginPage {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: calc(100vh - var(--header-h));
+  padding: 32px 16px;
+  overflow: hidden;
+}
+.loginPage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 15% 20%, rgb(0 87 183 / 55%) 0, transparent 40%),
+    radial-gradient(circle at 85% 80%, rgb(109 63 224 / 50%) 0, transparent 42%),
+    radial-gradient(circle at 70% 15%, rgb(0 140 255 / 30%) 0, transparent 35%);
+  filter: blur(20px);
+}
+.login {
+  width: min(420px, 100%);
+  padding: 34px 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  border-radius: 24px;
+  border: 1px solid var(--glass-border);
+  background: rgb(244 247 251 / 62%);
+  backdrop-filter: var(--glass-blur);
+  box-shadow:
+    0 30px 70px -24px rgb(10 30 80 / 45%),
+    inset 0 1px 0 #fff;
+}
+.loginLogo {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  margin: 0 auto 4px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #ffffff, #e3e9f2);
+  box-shadow: var(--neu-raised);
+}
+.loginTitle {
+  text-align: center;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+}
+.loginSub {
+  text-align: center;
+  color: var(--c-muted);
+  font-size: 14px;
+}
+
+/* Medidor de fuerza de contraseña. */
+.meter {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--c-bg);
+  box-shadow: var(--neu-inset-sm);
+  overflow: hidden;
+}
+.meterBar {
+  height: 100%;
+  border-radius: inherit;
+  transition:
+    width 0.3s var(--ease),
+    background 0.3s;
+}
+
+.summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--c-primary);
+}
+
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 16px 16px;
+}
+
+@media (max-width: 720px) {
+  .main {
+    padding: 20px 16px 48px;
+  }
+  .tabsBar {
+    padding: 10px 12px;
+  }
+  .roleText {
+    display: none;
+  }
+  .tableHead,
+  .filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .whoName {
+    display: none;
+  }
+  .who {
+    padding: 4px;
+  }
+}
+
+.rowActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

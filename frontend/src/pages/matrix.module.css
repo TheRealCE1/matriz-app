@@ -1,0 +1,160 @@
+/* Selector de PG's (tarjetas). */
+.pgs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 22px;
+}
+.pg {
+  min-height: 64px;
+  justify-content: center;
+}
+.pg[aria-pressed='true'] {
+  background: var(--gradient);
+  color: #fff;
+}
+
+/* Matriz: encabezados y columna de operador fijos al desplazarse. */
+.scroll {
+  max-height: 72vh;
+  overflow: auto;
+  border-radius: var(--radius-lg);
+}
+.matrix {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+.matrix th,
+.matrix td {
+  padding: 6px 10px;
+  border-right: 1px solid var(--c-border);
+  border-bottom: 1px solid var(--c-border);
+  background: var(--c-surface);
+}
+.matrix thead th {
+  background: #07447f;
+  color: #fff;
+  text-align: center;
+}
+.matrix thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.matrix .op {
+  min-width: 130px;
+  max-width: 180px;
+  font-weight: 600;
+  vertical-align: bottom;
+}
+.matrix .person {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 260px;
+  text-align: left;
+}
+.matrix thead .person {
+  z-index: 3;
+  text-align: center;
+}
+.matrix td {
+  text-align: center;
+}
+.matrix .l1,
+.l1 {
+  background: #e3effb;
+}
+.matrix .l2,
+.l2 {
+  background: #b5d5f3;
+}
+.matrix .l3,
+.l3 {
+  background: #6eabe2;
+}
+.matrix .l4,
+.l4 {
+  background: var(--c-zf-blue);
+  color: #fff;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+.level {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Certificaciones: los cuatro bloques. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 22px;
+}
+.grid > section {
+  margin: 0 !important;
+}
+.block {
+  max-height: 560px;
+  padding-block: 0;
+  overflow: auto;
+}
+.block thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--c-bg);
+}
+.block tfoot td,
+.block tfoot th {
+  position: sticky;
+  bottom: -6px; /* compensa el border-spacing de la tabla */
+  background: var(--c-surface-2);
+  color: var(--c-text);
+  font-weight: 800;
+}
+@media (max-width: 1000px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Perfil. */
+.qr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+.objective {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto auto;
+}
+@media (max-width: 720px) {
+  .row,
+  .objective {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.video {
+  width: 100%;
+  max-width: 480px;
+  border-radius: var(--radius);
+}

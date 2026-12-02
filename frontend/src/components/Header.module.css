@@ -1,0 +1,113 @@
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: var(--header-h);
+  padding: 0 22px;
+  background: rgb(244 247 251 / 72%);
+  backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid var(--glass-border);
+  box-shadow: 0 6px 24px -14px rgb(30 50 100 / 35%);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .header {
+    background: var(--c-surface);
+  }
+}
+
+.menu {
+  flex-shrink: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: var(--c-text);
+  text-decoration: none;
+  border-radius: 12px;
+}
+
+/* Logo ZF en disco neumórfico. */
+.zf {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #ffffff, #e3e9f2);
+  box-shadow: var(--neu-raised-sm);
+  transition: transform 0.25s var(--ease);
+}
+.brand:hover .zf {
+  transform: rotate(-8deg);
+}
+
+.divider {
+  width: 1px;
+  height: 30px;
+  background: linear-gradient(transparent, var(--c-border), transparent);
+}
+
+.names {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.title {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+}
+
+.rh {
+  background: var(--gradient);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+.subtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--c-muted);
+}
+
+.actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .header {
+    padding: 0 12px;
+    gap: 10px;
+  }
+  .divider,
+  .subtitle {
+    display: none;
+  }
+  .zf {
+    width: 38px;
+    height: 38px;
+  }
+  .zf img {
+    width: 28px;
+    height: 28px;
+  }
+  .adminText {
+    display: none;
+  }
+}

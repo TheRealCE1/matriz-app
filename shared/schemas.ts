@@ -1,0 +1,244 @@
+// Esquemas y tipos compartidos entre cliente y servidor (fuente única del contrato de la API).
+import { z } from 'zod';
+
+export const SEARCH_MIN_LENGTH = 2;
+/** Nivel de habilidad 1-4 (25/50/75/100 %). */
+export const LEVELS = [1, 2, 3, 4] as const;
+export const LEVEL_NAME = ['', 'Opera', 'Hábil', 'Prepara', 'Enseña'] as const;
+export const levelPct = (level: number) => `${level * 25}%`;
+/** Criticidad de la operación, en el orden en que se muestra. */
+export const CATEGORY_LABEL = { C: 'Básicas', A: 'Críticas', B: 'Medias' } as const;
+export type Category = keyof typeof CATEGORY_LABEL;
+/** Folio a partir del cual se numeran las certificaciones registradas en la app. */
+export const FIRST_APP_FOLIO = 1_000_000;
+
+const text = (max: number) => z.string().trim().min(1, 'Requerido').max(max);
+const optional = (max: number) => z.string().trim().max(max).default('');
+const day = z.union([z.literal(''), z.iso.date('Fecha inválida')]).default('');
+const paging = {
+  page: z.number().int().min(1).max(10_000).default(1),
+  pageSize: z.number().int().min(1).max(100).default(25),
+};
+
+export const employeeNumber = z.string().regex(/^\d{1,8}$/, 'Nómina inválida');
+export const employeeParam = z.object({ id: employeeNumber });
+
+/** Las consultas van por POST para que el texto buscado (posible nombre) no quede en URLs ni logs. */
+export const searchBody = z
+  .object({ q: z.string().trim().min(SEARCH_MIN_LENGTH).max(100), ...paging })
+  .strict();
+
+const filterFields = {
+  line: optional(200),
+  pg: optional(100),
+  /** Nómina (o su inicio) o palabras del nombre. */
+  employee: optional(100),
+  operation: optional(500),
+  motive: optional(200),
+};
+export const matrixBody = z.object({ ...filterFields, ...paging }).strict();
+export const certificationsBody = z
+  .object({
+    ...filterFields,
+    from: day,
+    to: day,
+    sort: z.enum(['employee', 'date']).default('date'),
+    ...paging,
+  })
+  .strict();
+export type MatrixFilters = Omit<z.output<typeof matrixBody>, 'page' | 'pageSize'>;
+export type CertificationFilters = Omit<
+  z.output<typeof certificationsBody>,
+  'page' | 'pageSize' | 'sort'
+>;
+
+export const newCertificationBody = z
+  .object({
+    employee: employeeNumber,
+    code: text(40),
+    level: z.number().int().min(1).max(4),
+    motive: text(200),
+    hours: z.number().min(0).max(10_000),
+    /** 'AAAA-MM-DDTHH:MM', hora local de planta. */
+    completedAt: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/, 'Fecha y hora inválidas')
+      .refine((v) => z.iso.date().safeParse(v.slice(0, 10)).success, 'Fecha y hora inválidas'),
+  })
+  .strict();
+
+export const personBody = z
+  .object({
+    area: optional(200),
+    shift: optional(100),
+    position: optional(200),
+    skills: z
+      .array(z.object({ code: text(40), level: z.number().int().min(1).max(4) }).strict())
+      .max(1000)
+      .refine((s) => new Set(s.map((x) => x.code)).size === s.length, 'Hay operaciones repetidas'),
+    courses: z.array(z.object({ course: text(500), date: day }).strict()).max(500),
+    objectives: z
+      .array(z.object({ description: text(1000), due: day, target: optional(500) }).strict())
+      .max(100),
+  })
+  .strict();
+export type PersonBody = z.output<typeof personBody>;
+
+export interface Paged<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface SearchItem {
+  id: string;
+  name: string;
+  area: string;
+  lines: number;
+  skills: number;
+}
+
+export interface Operation {
+  code: string;
+  name: string;
+  line: string;
+  zone: string;
+  pg: string;
+  category: Category;
+}
+
+export interface FilterOptions {
+  employees: number;
+  pgs: string[];
+  operations: Operation[];
+  /** Líneas y operaciones que solo existen en el historial (ya no están en el catálogo). */
+  past: { line: string; name: string }[];
+  motives: string[];
+}
+
+export interface MatrixResult extends Paged<{
+  id: string;
+  name: string;
+  levels: Record<string, number>;
+}> {
+  columns: Operation[];
+}
+
+export interface CertificationItem {
+  id: number;
+  employee: string;
+  name: string;
+  line: string;
+  operation: string;
+  level: number;
+  motive: string;
+  hours: number | null;
+  completedAt: string;
+}
+
+export interface CertificationsResult extends Paged<CertificationItem> {
+  /** Suma de horas de todas las páginas. */
+  hours: number;
+}
+
+/** Cada persona cuenta una vez por línea, con su certificación más reciente en esa línea. */
+export interface CertificationsSummary {
+  lines: { line: string; l1: number; l2: number; l3: number; l4: number; people: number }[];
+  /** Personas distintas: menor que la suma de líneas si alguien se certificó en varias. */
+  people: number;
+}
+
+export interface PersonRecord extends Omit<PersonBody, 'skills'> {
+  id: string;
+  name: string;
+  skills: (Operation & { level: number })[];
+  certifications: number;
+}
+
+export interface ImportSummary {
+  /** Tipo de archivo detectado por su contenido. */
+  kind: 'Matriz general' | 'Matrices en intranet' | 'Historial de certificaciones';
+  /** Conteos con su etiqueta, en el orden en que se muestran. */
+  counts: Record<string, number>;
+  errors: number;
+  errorRows: { where: string; message: string }[];
+}
+
+export const AUDIT_ACTIONS = [
+  'login',
+  'login_failed',
+  'change_password',
+  'search',
+  'view_person',
+  'person_update',
+  'certification_create',
+  'import',
+  'import_failed',
+  'create_user',
+  'user_update',
+  'user_reset_password',
+  'user_delete',
+] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export const auditQuery = z.object({
+  action: z.enum(AUDIT_ACTIONS).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export interface AuditItem {
+  id: number;
+  username: string;
+  action: AuditAction;
+  target: string | null;
+  detail: unknown;
+  ip: string | null;
+  createdAt: string;
+}
+
+export const ROLES = ['admin', 'supervisor', 'consulta'] as const;
+export type Role = (typeof ROLES)[number];
+/** Nombre visible de cada rol. */
+export const ROLE_LABEL: Record<Role, string> = {
+  admin: 'Smart Factory',
+  supervisor: 'Supervisor',
+  consulta: 'Consulta',
+};
+
+/** Alta de usuario desde la pantalla de admin (mismas reglas que `npm run create-user`). */
+export const createUserBody = z
+  .object({
+    username: z
+      .string()
+      .trim()
+      .regex(/^[a-zA-Z0-9._-]{3,60}$/, 'Usuario inválido (3-60: letras, números, . _ -)'),
+    password: z.string().min(12, 'La contraseña debe tener al menos 12 caracteres').max(200),
+    role: z.enum(ROLES),
+  })
+  .strict();
+
+/** Smart Factory edita rol y estado; la contraseña se restablece aparte (temporal). */
+export const updateUserBody = z.object({ role: z.enum(ROLES), active: z.boolean() }).strict();
+export const resetPasswordBody = z
+  .object({
+    password: z.string().min(12, 'La contraseña debe tener al menos 12 caracteres').max(200),
+  })
+  .strict();
+
+export interface UserItem {
+  id: number;
+  username: string;
+  role: Role;
+  active: boolean;
+  mustChangePassword: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+}
+export interface SessionUser {
+  id: number;
+  username: string;
+  role: Role;
+  mustChangePassword: boolean;
+}

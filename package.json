@@ -1,21 +1,50 @@
 {
   "name": "matriz-habilidades",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
+  "description": "Matriz de Habilidades y certificaciones operativas — ZF El Salto",
+  "type": "module",
   "engines": {
-    "node": ">=20.19.0"
+    "node": ">=22.18"
   },
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
   "scripts": {
-    "install:all": "npm install && npm install --prefix server && npm install --prefix client",
-    "dev": "concurrently -n api,web -c blue,green \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
-    "build": "npm run build --prefix client",
-    "start": "npm run build && npm start --prefix server"
+    "dev": "concurrently -n backend,frontend -c blue,magenta \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "build": "npm run build -w frontend",
+    "start": "npm run start -w backend",
+    "import": "npm run import -w backend --",
+    "test": "npm test --workspaces --if-present",
+    "lint": "eslint .",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build",
+    "migrate": "npm run migrate -w backend",
+    "create-user": "npm run create-user -w backend --",
+    "backup": "npm run backup -w backend"
   },
   "devDependencies": {
-    "concurrently": "^9.0.0"
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.6",
+    "concurrently": "^10.0.7",
+    "eslint": "^10.15.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.72.2",
+    "vitest": "^5.1.0"
   },
-  "dependencies": {
-    "powerbi-client": "^2.25.0",
-    "powerbi-client-react": "^2.0.2"
+  "overrides": {
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "^11.0.8"
+    },
+    "exceljs": {
+      "uuid": "^11.1.1"
+    }
   }
 }

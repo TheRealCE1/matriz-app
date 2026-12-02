@@ -1,0 +1,14 @@
+.bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 22px;
+  padding: 18px;
+  border-radius: var(--radius-lg);
+  background: var(--c-bg);
+  box-shadow: var(--neu-raised);
+}
+.bar :global(.field) {
+  min-width: 0;
+}

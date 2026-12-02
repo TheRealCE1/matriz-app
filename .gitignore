@@ -1,2 +1,36 @@
-node_modules
-client/dist
+# Dependencias
+node_modules/
+
+# Builds
+dist/
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+
+# Datos reales de entrada (datos personales: NUNCA subir)
+data-source/
+
+# Secretos (nunca subir)
+.env
+.env.*
+!.env.example
+
+# Datos en tiempo de ejecución: BD y respaldos
+backend/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+.pm2/
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
