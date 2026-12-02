@@ -237,6 +237,39 @@ describe('API', () => {
     ).toEqual({ level: 4 });
   });
 
+  it('rechaza fechas imposibles, futuras o muy antiguas y caracteres de control', async () => {
+    const { agent, csrf } = await loginAs(t, 'supervisor');
+    const certify = (body: object) =>
+      agent
+        .post('/api/certifications')
+        .set('x-csrf-token', csrf)
+        .send({
+          employee: '101',
+          code: 'C-MOA0-00',
+          level: 2,
+          motive: 'Nuevo',
+          hours: 1,
+          completedAt: '2026-11-01T10:00',
+          ...body,
+        });
+    await certify({ completedAt: '2099-01-01T10:00' }).expect(400);
+    await certify({ completedAt: '1999-12-31T10:00' }).expect(400);
+    await certify({ motive: 'a\u0000b' }).expect(400);
+    await certify({ motive: '   ' }).expect(400);
+    await certify({ employee: '000101' }).expect(201);
+  });
+
+  it('encuentra a la persona aunque la nómina lleve ceros a la izquierda', async () => {
+    const { agent, csrf } = await loginAs(t, 'consulta');
+    await agent.get('/api/people/0101').expect(200);
+    const res = await agent
+      .post('/api/matrix')
+      .set('x-csrf-token', csrf)
+      .send({ employee: '0101' })
+      .expect(200);
+    expect(res.body.total).toBe(1);
+  });
+
   it('edita el perfil: lo quitado no regresa y lo que no cambió sigue al Excel', async () => {
     const { agent, csrf } = await loginAs(t, 'supervisor');
     const put = (skills: object[]) =>

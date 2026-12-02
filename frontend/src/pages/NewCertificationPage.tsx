@@ -127,6 +127,8 @@ export function NewCertificationPage() {
             type="datetime-local"
             className="input"
             defaultValue={now}
+            min="2000-01-01T00:00"
+            max={now}
             required
           />
         </div>

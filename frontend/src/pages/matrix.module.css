@@ -14,77 +14,19 @@
   color: #fff;
 }
 
-/* Matriz: encabezados y columna de operador fijos al desplazarse. */
-.scroll {
-  max-height: 72vh;
-  overflow: auto;
-  border-radius: var(--radius-lg);
-}
-.matrix {
-  border-collapse: separate;
-  border-spacing: 0;
-  font-size: 13px;
-}
-.matrix th,
-.matrix td {
-  padding: 6px 10px;
-  border-right: 1px solid var(--c-border);
-  border-bottom: 1px solid var(--c-border);
-  background: var(--c-surface);
-}
-.matrix thead th {
-  background: #07447f;
-  color: #fff;
-  text-align: center;
-}
-.matrix thead {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-}
-.matrix .op {
-  min-width: 130px;
-  max-width: 180px;
-  font-weight: 600;
-  vertical-align: bottom;
-}
-.matrix .person {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  min-width: 260px;
-  text-align: left;
-}
-.matrix thead .person {
-  z-index: 3;
-  text-align: center;
-}
-.matrix td {
-  text-align: center;
-}
-.matrix .l1,
+/* Colores de nivel (25 % → 100 %). */
 .l1 {
-  background: #e3effb;
+  background: #cfe2f6;
 }
-.matrix .l2,
 .l2 {
-  background: #b5d5f3;
+  background: #9fc6ec;
 }
-.matrix .l3,
 .l3 {
   background: #6eabe2;
 }
-.matrix .l4,
 .l4 {
   background: var(--c-zf-blue);
   color: #fff;
-}
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-  font-size: 13px;
 }
 .level {
   display: inline-block;
@@ -95,39 +37,99 @@
   white-space: nowrap;
 }
 
-/* Certificaciones: los cuatro bloques. */
-.grid {
+/* Tarjetas de persona. */
+.people {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   align-items: start;
-  gap: 22px;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.grid > section {
-  margin: 0 !important;
-}
-.block {
-  max-height: 560px;
-  padding-block: 0;
-  overflow: auto;
-}
-.block thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+.personCard {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border-radius: var(--radius-lg);
   background: var(--c-bg);
+  box-shadow: var(--neu-raised);
 }
-.block tfoot td,
-.block tfoot th {
-  position: sticky;
-  bottom: -6px; /* compensa el border-spacing de la tabla */
-  background: var(--c-surface-2);
-  color: var(--c-text);
-  font-weight: 800;
+.personHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
-@media (max-width: 1000px) {
-  .grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.personName {
+  display: grid;
+  min-width: 0;
+}
+.personLines {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lineSummary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 14px;
+  font-weight: 700;
+}
+.lineSummary::-webkit-details-marker {
+  display: none;
+}
+.lineSummary:hover {
+  background: rgb(255 255 255 / 70%);
+}
+.chevron {
+  flex-shrink: 0;
+  color: var(--c-muted);
+  transform: rotate(-90deg);
+  transition: transform 0.15s;
+}
+details[open] > .lineSummary .chevron {
+  transform: none;
+}
+.lineLabel {
+  flex: 1;
+  min-width: 0;
+}
+.dots {
+  display: inline-flex;
+  gap: 4px;
+}
+.dot {
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  text-align: center;
+}
+.skills {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 6px;
+  padding: 0 0 0 34px;
+  list-style: none;
+  font-size: 13px;
+}
+.skills li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--c-border);
+}
+.skills li:last-child {
+  border-bottom: 0;
 }
 
 /* Perfil. */

@@ -42,11 +42,11 @@ Otros comandos: `npm run check` (lint, formato, tipos, pruebas y build) y `npm r
 
 ## Pantallas
 
-- **Matriz**: personas por operación, agrupadas por zona y línea. Filtros: línea, PG, operación,
-  motivo y código de empleado, además de las tarjetas de PG. Las columnas son las operaciones con
-  datos para el filtro elegido.
-- **Certificaciones**: los mismos filtros más el rango de fechas, con cuatro tablas: línea y
-  categoría, total por línea, horas por certificación y fecha de certificación.
+- **Matriz**: una tarjeta por persona con el reparto de sus niveles y sus operaciones
+  agrupadas por línea (se despliegan al dar clic). Filtros: línea, PG, operación, motivo y código de
+  empleado, además de las tarjetas de PG.
+- **Certificaciones**: los mismos filtros más el periodo, con resumen, avance por línea y
+  actividad en tarjetas.
 - **Registrar certificación**: agrega el registro al historial y actualiza la matriz, salvo que ya
   exista una certificación posterior de esa operación.
 - **Buscar personas**: por nómina, nombre o QR. El perfil muestra habilidades, cursos, objetivos y el

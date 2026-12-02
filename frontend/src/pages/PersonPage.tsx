@@ -12,7 +12,7 @@ import {
   type PersonBody,
   type PersonRecord,
 } from '../../../shared/schemas.ts';
-import { api, errorMessage } from '../api/client.ts';
+import { api, ApiError, errorMessage } from '../api/client.ts';
 import { OperationPicker } from '../components/OperationPicker.tsx';
 import { EmptyState, ErrorState, Spinner } from '../components/StateViews.tsx';
 import { useToast } from '../components/Toast.tsx';
@@ -36,6 +36,20 @@ export function PersonPage() {
   });
 
   if (query.isPending) return <Spinner />;
+  if (query.error instanceof ApiError && [400, 404].includes(query.error.status)) {
+    return (
+      <EmptyState
+        title="No encontramos a esa persona"
+        actions={
+          <Link to="/personas" className="btn">
+            Buscar personas
+          </Link>
+        }
+      >
+        Revisa la nómina{id ? ` (${id})` : ''}.
+      </EmptyState>
+    );
+  }
   if (query.isError) {
     return <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />;
   }

@@ -1,6 +1,6 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Award } from 'lucide-react';
-import { useState } from 'react';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { Award, ChevronDown, Grid3x3, Layers, Users } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 import {
   LEVEL_NAME,
@@ -11,60 +11,74 @@ import {
 } from '../../../shared/schemas.ts';
 import { api, errorMessage } from '../api/client.ts';
 import { FilterBar, useFilters } from '../components/FilterBar.tsx';
-import { Pager } from '../components/Pager.tsx';
 import { EmptyState, ErrorState, Spinner } from '../components/StateViews.tsx';
 import { useDebounced, useFilterOptions } from '../hooks/useFilterOptions.ts';
 import admin from './admin/admin.module.css';
+import cert from './certifications.module.css';
 import styles from './matrix.module.css';
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 24;
 
-/** Agrupa columnas contiguas con la misma llave para los encabezados de zona y línea. */
-function groups(columns: Operation[], key: (o: Operation) => string) {
-  const out: { code: string; label: string; key: string; span: number }[] = [];
-  for (const o of columns) {
-    const last = out.at(-1);
-    if (last && last.key === key(o)) last.span++;
-    else out.push({ code: o.code, label: key(o).split('\n')[0] ?? '', key: key(o), span: 1 });
-  }
-  return out;
+type Person = MatrixResult['items'][number];
+type Skill = Operation & { level: number };
+
+const initials = (name: string) =>
+  name
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('');
+
+/** Cuántas habilidades hay en cada nivel (índice 0 = 25 %). */
+const countLevels = (skills: { level: number }[]) =>
+  LEVELS.map((l) => skills.filter((s) => s.level === l).length);
+
+/** Barra de colores con el reparto por nivel. */
+function LevelBar({ counts }: { counts: number[] }) {
+  return (
+    <span
+      className={cert.bar}
+      role="img"
+      aria-label={counts.map((n, i) => `${n} en ${levelPct(i + 1)}`).join(', ')}
+    >
+      {counts.map(
+        (n, i) => n > 0 && <span key={i} className={styles[`l${i + 1}`]} style={{ flexGrow: n }} />,
+      )}
+    </span>
+  );
 }
 
-/** Matriz de habilidades: personas por operación, agrupadas por zona y línea. */
+/** Matriz de habilidades en tarjetas: una por persona, con sus operaciones agrupadas por línea. */
 export function MatrixPage() {
   const filters = useFilters();
   const options = useFilterOptions();
   const [employee, setEmployee] = useState('');
   const person = useDebounced(employee.trim());
   const body = { ...filters.values, employee: person };
-  // La página vale solo para los filtros con los que se eligió; al cambiarlos vuelve a la 1.
-  const key = JSON.stringify(body);
-  const [paging, setPaging] = useState({ key, page: 1 });
-  const page = paging.key === key ? paging.page : 1;
+  const pg = filters.values.pg;
 
-  const query = useQuery({
-    queryKey: ['matrix', body, page],
-    queryFn: () =>
+  const query = useInfiniteQuery({
+    queryKey: ['matrix', body],
+    queryFn: ({ pageParam }) =>
       api<MatrixResult>('/matrix', {
         method: 'POST',
-        body: { ...body, page, pageSize: PAGE_SIZE },
+        body: { ...body, page: pageParam, pageSize: PAGE_SIZE },
       }),
-    placeholderData: keepPreviousData,
+    initialPageParam: 1,
+    getNextPageParam: (last) =>
+      last.page * last.pageSize < last.total ? last.page + 1 : undefined,
   });
-  const pg = filters.values.pg;
+  const first = query.data?.pages[0];
+  const people = query.data?.pages.flatMap((p) => p.items) ?? [];
+  const operations = new Map(first?.columns.map((o) => [o.code, o]));
 
   return (
     <>
       <div className={admin.pageHead}>
         <div>
           <h1 className={admin.pageTitle}>Matriz de habilidades</h1>
-          {options.data && (
-            <p className={admin.pageSub}>
-              {options.data.employees} colaboradores ·{' '}
-              {new Set(options.data.operations.map((o) => o.line)).size} líneas ·{' '}
-              {options.data.operations.length} operaciones
-            </p>
-          )}
+          <p className={admin.pageSub}>Qué sabe hacer cada persona y en qué nivel.</p>
         </div>
         <Link to={`/certificaciones${filters.query}`} className="btn btn-primary">
           <Award size={16} aria-hidden="true" /> Ir a certificaciones
@@ -87,92 +101,139 @@ export function MatrixPage() {
         ))}
       </div>
 
-      <div className={styles.legend} aria-label="Niveles">
-        {LEVELS.map((l) => (
-          <span key={l} className={`${styles.level} ${styles[`l${l}`]}`}>
-            {levelPct(l)} · {LEVEL_NAME[l]}
-          </span>
-        ))}
-      </div>
-
       {query.isPending ? (
         <Spinner />
       ) : query.isError ? (
         <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />
-      ) : query.data.total === 0 ? (
+      ) : !first || first.total === 0 ? (
         <EmptyState title="Sin resultados">Cambia o limpia los filtros.</EmptyState>
       ) : (
-        <div className={admin.panel} aria-busy={query.isFetching}>
-          <Matrix data={query.data} />
-          <Pager
-            page={page}
-            pageSize={PAGE_SIZE}
-            total={query.data.total}
-            label="personas"
-            onChange={(p) => setPaging({ key, page: p })}
-          />
-        </div>
+        <>
+          <div className={cert.stats}>
+            <Stat icon={<Users size={20} />} label="Personas" value={first.total} />
+            <Stat
+              icon={<Grid3x3 size={20} />}
+              label="Líneas"
+              value={new Set(first.columns.map((o) => o.line)).size}
+            />
+            <Stat icon={<Layers size={20} />} label="Operaciones" value={first.columns.length} />
+          </div>
+
+          <div className={cert.legend} style={{ marginBottom: 14 }}>
+            {LEVELS.map((l) => (
+              <span key={l}>
+                <i className={styles[`l${l}`]} aria-hidden="true" /> {levelPct(l)} {LEVEL_NAME[l]}
+              </span>
+            ))}
+          </div>
+
+          <ul className={styles.people}>
+            {people.map((p) => (
+              <PersonCard key={p.id} person={p} operations={operations} />
+            ))}
+          </ul>
+
+          <div className={cert.more}>
+            <span className="hint">
+              {people.length} de {first.total} personas
+            </span>
+            {query.hasNextPage && (
+              <button
+                type="button"
+                className="btn"
+                disabled={query.isFetchingNextPage}
+                onClick={() => void query.fetchNextPage()}
+              >
+                {query.isFetchingNextPage ? 'Cargando…' : 'Ver más'}
+              </button>
+            )}
+          </div>
+        </>
       )}
     </>
   );
 }
 
-function Matrix({ data: { columns, items } }: { data: MatrixResult }) {
+function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: number }) {
   return (
-    <div className={styles.scroll} tabIndex={0} role="region" aria-label="Matriz de habilidades">
-      <table className={styles.matrix}>
-        <thead>
-          <tr>
-            <th scope="row" className={styles.person}>
-              Zonas
-            </th>
-            {groups(columns, (o) => `${o.zone}\n${o.line}`).map((g) => (
-              <th key={g.code} colSpan={g.span} scope="colgroup">
-                {g.label}
-              </th>
-            ))}
-          </tr>
-          <tr>
-            <th scope="row" className={styles.person}>
-              Línea
-            </th>
-            {groups(columns, (o) => o.line).map((g) => (
-              <th key={g.code} colSpan={g.span} scope="colgroup">
-                {g.label}
-              </th>
-            ))}
-          </tr>
-          <tr>
-            <th scope="col" className={styles.person}>
-              Operador
-            </th>
-            {columns.map((o) => (
-              <th key={o.code} scope="col" className={styles.op} title={o.code}>
-                {o.name}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((p) => (
-            <tr key={p.id}>
-              <th scope="row" className={styles.person}>
-                <Link to={`/personas/${p.id}`}>
-                  {p.id} — {p.name}
-                </Link>
-              </th>
-              {columns.map((o) => {
-                const level = p.levels[o.code];
-                return (
-                  <td key={o.code} className={level ? styles[`l${level}`] : undefined}>
-                    {level ? levelPct(level) : ''}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className={cert.stat}>
+      <span className={cert.statIcon} aria-hidden="true">
+        {icon}
+      </span>
+      <span>
+        <span className={cert.statValue}>{value}</span>
+        <span className={cert.statLabel}>{label}</span>
+      </span>
     </div>
+  );
+}
+
+function PersonCard({
+  person,
+  operations,
+}: {
+  person: Person;
+  operations: Map<string, Operation>;
+}) {
+  const skills: Skill[] = Object.entries(person.levels).flatMap(([code, level]) => {
+    const op = operations.get(code);
+    return op ? [{ ...op, level }] : [];
+  });
+  const lines = [...new Set(skills.map((s) => s.line))];
+
+  return (
+    <li className={styles.personCard}>
+      <div className={styles.personHead}>
+        <span className={cert.avatar} aria-hidden="true">
+          {initials(person.name)}
+        </span>
+        <div className={styles.personName}>
+          <Link to={`/personas/${person.id}`} className={cert.name}>
+            {person.name}
+          </Link>
+          <span className="hint">
+            Nómina {person.id} · {skills.length} {skills.length === 1 ? 'operación' : 'operaciones'}
+          </span>
+        </div>
+      </div>
+
+      <LevelBar counts={countLevels(skills)} />
+
+      <ul className={styles.personLines}>
+        {lines.map((line) => {
+          const inLine = skills.filter((s) => s.line === line);
+          return (
+            <li key={line}>
+              <details>
+                <summary className={styles.lineSummary}>
+                  <ChevronDown size={16} aria-hidden="true" className={styles.chevron} />
+                  <span className={styles.lineLabel}>{line}</span>
+                  <span className={styles.dots} aria-hidden="true">
+                    {countLevels(inLine).map(
+                      (n, i) =>
+                        n > 0 && (
+                          <span key={i} className={`${styles.dot} ${styles[`l${i + 1}`]}`}>
+                            {n}
+                          </span>
+                        ),
+                    )}
+                  </span>
+                </summary>
+                <ul className={styles.skills}>
+                  {inLine.map((s) => (
+                    <li key={s.code}>
+                      <span>{s.name}</span>
+                      <span className={`${styles.level} ${styles[`l${s.level}`]}`}>
+                        {levelPct(s.level)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </li>
+          );
+        })}
+      </ul>
+    </li>
   );
 }

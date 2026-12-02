@@ -17,7 +17,8 @@ const isNumber = (q: string) => /^\d+$/.test(q);
  * los tokens solo contienen [a-z0-9] (sin comodines).
  */
 export function personFilter(q: string): { where: string; params: string[] } {
-  if (isNumber(q)) return { where: 'e.id GLOB ?', params: [`${q}*`] };
+  // Las nóminas se guardan sin ceros a la izquierda.
+  if (isNumber(q)) return { where: 'e.id GLOB ?', params: [`${q.replace(/^0+(?=\d)/, '')}*`] };
   const tokens = searchTokens(q);
   if (tokens.length === 0) return { where: '0', params: [] };
   return {

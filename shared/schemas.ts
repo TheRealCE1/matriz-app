@@ -12,15 +12,28 @@ export type Category = keyof typeof CATEGORY_LABEL;
 /** Folio a partir del cual se numeran las certificaciones registradas en la app. */
 export const FIRST_APP_FOLIO = 1_000_000;
 
-const text = (max: number) => z.string().trim().min(1, 'Requerido').max(max);
-const optional = (max: number) => z.string().trim().max(max).default('');
+/** Sin caracteres de control (invisibles; llegan al pegar desde otros sistemas). */
+const clean = z
+  .string()
+  .trim()
+  // eslint-disable-next-line no-control-regex -- detectar caracteres de control es el propósito
+  .refine((s) => !/[\u0000-\u001f\u007f]/.test(s), 'Contiene caracteres no válidos');
+const text = (max: number) => clean.min(1, 'Requerido').max(max);
+const optional = (max: number) => clean.max(max).default('');
 const day = z.union([z.literal(''), z.iso.date('Fecha inválida')]).default('');
 const paging = {
   page: z.number().int().min(1).max(10_000).default(1),
   pageSize: z.number().int().min(1).max(100).default(25),
 };
 
-export const employeeNumber = z.string().regex(/^\d{1,8}$/, 'Nómina inválida');
+/** Nómina sin ceros a la izquierda ("021583" y "21583" son la misma persona). */
+export const employeeNumber = z
+  .string()
+  .trim()
+  .regex(/^\d{1,8}$/, 'Nómina inválida')
+  .transform((s) => String(Number(s)));
+/** Las certificaciones no pueden ser anteriores a este año. */
+export const FIRST_YEAR = 2000;
 export const employeeParam = z.object({ id: employeeNumber });
 
 /** Las consultas van por POST para que el texto buscado (posible nombre) no quede en URLs ni logs. */
@@ -63,7 +76,10 @@ export const newCertificationBody = z
     completedAt: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/, 'Fecha y hora inválidas')
-      .refine((v) => z.iso.date().safeParse(v.slice(0, 10)).success, 'Fecha y hora inválidas'),
+      .refine((v) => z.iso.date().safeParse(v.slice(0, 10)).success, 'Fecha y hora inválidas')
+      .refine((v) => Number(v.slice(0, 4)) >= FIRST_YEAR, `No puede ser anterior a ${FIRST_YEAR}`)
+      // Sin zona: se interpreta como hora local. Un día de margen por diferencias de reloj.
+      .refine((v) => Date.parse(v) <= Date.now() + 86_400_000, 'No puede ser una fecha futura'),
   })
   .strict();
 
