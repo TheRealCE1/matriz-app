@@ -51,13 +51,13 @@ Otros comandos: `npm run check` (lint, formato, tipos, pruebas y build) y `npm r
   exista una certificación posterior de esa operación.
 - **Buscar personas**: por nómina, nombre o QR. El perfil muestra habilidades, cursos, objetivos y el
   QR de la credencial. Los QR `…?emp=` de la versión 1 se pueden leer con el escáner de esta pantalla.
-- **Importar, Bitácora y Usuarios**: solo Smart Factory.
+- **Importar**: Smart Factory y RH. **Bitácora y Usuarios**: solo Smart Factory.
 
-| Rol                   | Consulta | Registra y edita perfiles | Importa, bitácora, usuarios |
-| --------------------- | :------: | :-----------------------: | :-------------------------: |
-| Consulta              |    ✓     |                           |                             |
-| Supervisor            |    ✓     |             ✓             |                             |
-| Smart Factory (admin) |    ✓     |             ✓             |              ✓              |
+| Rol                   | Buscar personas | Matriz, líneas, certificaciones, editar perfiles, importar | Bitácora, usuarios |
+| --------------------- | :-------------: | :--------------------------------------------------------: | :----------------: |
+| Usuario (`consulta`)  |        ✓        |                                                            |                    |
+| RH (`supervisor`)     |        ✓        |                             ✓                              |                    |
+| Smart Factory (admin) |        ✓        |                             ✓                              |         ✓          |
 
 ## Reglas de los datos
 

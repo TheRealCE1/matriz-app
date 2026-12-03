@@ -1,5 +1,7 @@
+import { normalizeText } from '../../../../shared/normalize.ts';
 import type {
   FilterOptions,
+  LineOverview,
   MatrixFilters,
   MatrixResult,
   Operation,
@@ -7,9 +9,21 @@ import type {
 import { all, count, type Db } from '../../db/connection.ts';
 import { personFilter } from '../people/service.ts';
 
+const distinct = (db: Db, col: 'area' | 'machine' | 'position' | 'shift') =>
+  all<{ v: string }>(
+    db,
+    `SELECT DISTINCT ${col} AS v FROM employees WHERE active = 1 AND ${col} <> '' ORDER BY v`,
+  ).map((r) => r.v);
+
 export function getFilters(db: Db): FilterOptions {
   return {
-    employees: count(db, 'SELECT COUNT(*) AS n FROM employees'),
+    employees: count(db, 'SELECT COUNT(*) AS n FROM employees WHERE active = 1'),
+    saved: {
+      areas: distinct(db, 'area'),
+      machines: distinct(db, 'machine'),
+      positions: distinct(db, 'position'),
+      shifts: distinct(db, 'shift'),
+    },
     pgs: all<{ pg: string }>(
       db,
       "SELECT DISTINCT pg FROM operations WHERE pg <> '' ORDER BY pg",
@@ -36,7 +50,7 @@ export function getMatrix(
   db: Db,
   f: MatrixFilters & { page: number; pageSize: number },
 ): MatrixResult {
-  const where = ['s.level > 0'];
+  const where = ['s.level > 0', 'e.active = 1'];
   const params: string[] = [];
   const add = (sql: string, ...values: string[]) => {
     where.push(sql);
@@ -86,5 +100,51 @@ export function getMatrix(
     total: count(db, `SELECT COUNT(DISTINCT e.id) AS n ${from}`, ...params),
     page: f.page,
     pageSize: f.pageSize,
+  };
+}
+
+/**
+ * Vista general de una línea (como la hoja de cada línea en el Excel): las operaciones de la línea
+ * y los colaboradores activos que están asignados a ella ("LINEA A3" = "Linea A3") o que tienen
+ * alguna habilidad en ella.
+ */
+export function getLineOverview(db: Db, line: string): LineOverview {
+  const columns = all<Operation>(
+    db,
+    'SELECT code, name, line, zone, pg, category FROM operations WHERE line = ? ORDER BY position',
+    line,
+  );
+  const key = normalizeText(line);
+  const areas = all<{ area: string }>(db, 'SELECT DISTINCT area FROM employees')
+    .map((r) => r.area)
+    .filter((a) => normalizeText(a) === key);
+  const people = all<Omit<LineOverview['people'][number], 'levels' | 'inLine'>>(
+    db,
+    `SELECT id, name, area, shift, position, machine FROM employees e
+     WHERE active = 1 AND (area IN (SELECT value FROM json_each(?)) OR EXISTS (
+       SELECT 1 FROM skills s JOIN operations o ON o.code = s.code
+       WHERE s.employee = e.id AND s.level > 0 AND o.line = ?))
+     ORDER BY name_norm`,
+    JSON.stringify(areas),
+    line,
+  );
+  const cells = all<{ employee: string; code: string; level: number }>(
+    db,
+    `SELECT s.employee, s.code, s.level FROM skills s JOIN operations o ON o.code = s.code
+     WHERE o.line = ? AND s.level > 0`,
+    line,
+  );
+  const levels = new Map(people.map((p) => [p.id, {} as Record<string, number>]));
+  for (const c of cells) {
+    const l = levels.get(c.employee);
+    if (l) l[c.code] = c.level;
+  }
+  return {
+    columns,
+    people: people.map((p) => ({
+      ...p,
+      inLine: areas.includes(p.area),
+      levels: levels.get(p.id) ?? {},
+    })),
   };
 }

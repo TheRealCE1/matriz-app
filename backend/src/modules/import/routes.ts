@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
+import { STAFF } from '../../../../shared/schemas.ts';
 import { maxImportBytes } from '../../config.ts';
 import { HttpError } from '../../lib/errors.ts';
 import { actorOf, requireAuth } from '../../plugins/auth.ts';
@@ -12,7 +13,7 @@ const safeName = (name: string) =>
   'archivo';
 
 /**
- * POST /api/admin/import — multipart, campo `file`. Solo admin.
+ * POST /api/admin/import — multipart, campo `file`. Smart Factory y RH.
  * El archivo se procesa en memoria: nunca se escribe a disco ni se sirve de vuelta.
  */
 export async function importRoutes(app: FastifyInstance) {
@@ -20,7 +21,7 @@ export async function importRoutes(app: FastifyInstance) {
   app.post(
     '/',
     {
-      preHandler: requireAuth({ roles: ['admin'] }),
+      preHandler: requireAuth({ roles: STAFF }),
       config: { rateLimit: { max: app.config.IMPORT_RATE_LIMIT_MAX, timeWindow: '1 hour' } },
     },
     async (req) => {
@@ -39,9 +40,13 @@ export async function importRoutes(app: FastifyInstance) {
       }
       const sha256 = createHash('sha256').update(buf).digest('hex');
       try {
-        const summary = await importWorkbook(app.db, buf);
+        // ?preview=1: el headcount solo se revisa; los demás archivos se aplican siempre.
+        const apply = (req.query as { preview?: string }).preview !== '1';
+        const summary = await importWorkbook(app.db, buf, { by: actor.username, apply });
         const { kind, counts, errors } = summary;
-        recordAudit(app.db, actor, 'import', name, { sha256, kind, ...counts, errors });
+        if (!summary.pending) {
+          recordAudit(app.db, actor, 'import', name, { sha256, kind, ...counts, errors });
+        }
         return summary;
       } catch (err) {
         const message = err instanceof HttpError ? err.message : 'Error interno';

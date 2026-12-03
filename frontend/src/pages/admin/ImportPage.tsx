@@ -1,7 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { FileSpreadsheet, Upload } from 'lucide-react';
+import { Check, FileSpreadsheet, Upload } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
-import type { ImportSummary } from '../../../../shared/schemas.ts';
+import {
+  type EvaluationRow,
+  type HeadcountChange,
+  LEVEL_NAME,
+  levelPct,
+  type ImportSummary,
+  PERSON_FIELD_LABEL,
+} from '../../../../shared/schemas.ts';
 import { api, errorMessage } from '../../api/client.ts';
 import { SuccessNote } from '../../components/StateViews.tsx';
 import styles from './admin.module.css';
@@ -11,18 +18,24 @@ export function ImportPage() {
   const [file, setFile] = useState<File | null>(null);
   const queryClient = useQueryClient();
   const upload = useMutation({
-    mutationFn: (f: File) => {
+    // preview: un headcount se revisa antes de aplicarlo; los demás archivos se aplican directo.
+    mutationFn: ({ f, preview }: { f: File; preview: boolean }) => {
       const form = new FormData();
       form.append('file', f);
-      return api<ImportSummary>('/admin/import', { method: 'POST', form });
+      return api<ImportSummary>(`/admin/import${preview ? '?preview=1' : ''}`, {
+        method: 'POST',
+        form,
+      });
     },
     // Los datos cambiaron: las consultas en caché ya no son válidas.
-    onSuccess: () => queryClient.removeQueries(),
+    onSuccess: (s) => {
+      if (!s.pending) queryClient.removeQueries();
+    },
   });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (file && !upload.isPending) upload.mutate(file);
+    if (file && !upload.isPending) upload.mutate({ f: file, preview: true });
   };
 
   const s = upload.data;
@@ -51,6 +64,18 @@ export function ImportPage() {
             <strong>Historial de certificaciones (.xlsx)</strong>: obligatorias ID CERTIFICACION,
             CÓDIGO, NOMBRE COMPLETO, LINEA, CERTIFICACION y REALIZADA; opcionales OPERACION, MOTIVO
             y HRS CERTIFICACIONES.
+          </li>
+          <li>
+            <strong>Headcount (.xlsx)</strong>: una fila por persona con NÓMINA y NOMBRE; opcionales
+            LÍNEA, TURNO, PUESTO y MÁQUINA. Se compara por nómina con lo que ya está en la app:
+            primero verás las altas, bajas (quien ya no viene en el archivo), reingresos y cambios,
+            y solo se guardan al confirmar. Cada cambio queda en el historial de la persona.
+          </li>
+          <li>
+            <strong>F.P.6.0.6-42 Formato de respuesta de evaluación de operadores</strong>: cada
+            calificación &quot;A&quot; con su nivel (1-4) se registra como certificación y actualiza
+            la matriz; las &quot;R&quot; (re-entrenar) solo se listan y las &quot;--&quot; se
+            omiten. Primero verás la vista previa.
           </li>
           <li>
             Es seguro volver a subir un archivo: no duplica nada y conserva los niveles capturados
@@ -89,7 +114,29 @@ export function ImportPage() {
           <h2 id="res" className={styles.sectionTitle}>
             {s.kind}
           </h2>
-          <SuccessNote>Importación terminada.</SuccessNote>
+          {s.pending ? (
+            <div className={styles.stack}>
+              <p className="alert alert-warning" role="status">
+                Vista previa: todavía no se guardó nada. Revisa la lista
+                {s.people
+                  ? ', sobre todo las bajas (si el archivo no trae a todo el personal, quienes falten quedarían como baja).'
+                  : ' y los datos con error.'}
+              </p>
+              <div>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={upload.isPending || !file}
+                  onClick={() => file && upload.mutate({ f: file, preview: false })}
+                >
+                  <Check size={16} aria-hidden="true" />
+                  {upload.isPending ? 'Aplicando…' : 'Aplicar cambios'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <SuccessNote>Importación terminada.</SuccessNote>
+          )}
           <dl className={styles.facts}>
             {Object.entries({ ...s.counts, 'Con error (omitidos)': s.errors }).map(([k, v]) => (
               <div key={k}>
@@ -98,6 +145,8 @@ export function ImportPage() {
               </div>
             ))}
           </dl>
+          {s.people && s.people.length > 0 && <HeadcountTable people={s.people} />}
+          {s.evaluations && s.evaluations.length > 0 && <EvaluationTable rows={s.evaluations} />}
           {s.errors > 0 && (
             <div className={styles.tableWrap}>
               <table className={styles.table}>
@@ -127,5 +176,90 @@ export function ImportPage() {
         </section>
       )}
     </>
+  );
+}
+
+const TYPE_LABEL: Record<HeadcountChange['type'], string> = {
+  alta: 'Alta',
+  baja: 'Baja',
+  reingreso: 'Reingreso',
+  cambio: 'Cambio',
+};
+
+function HeadcountTable({ people }: { people: HeadcountChange[] }) {
+  return (
+    <div className={styles.tableWrap}>
+      <table className={styles.table}>
+        <caption className={styles.captionLeft}>Personas con movimiento ({people.length})</caption>
+        <thead>
+          <tr>
+            <th scope="col">Movimiento</th>
+            <th scope="col">Nómina</th>
+            <th scope="col">Nombre</th>
+            <th scope="col">Cambios</th>
+          </tr>
+        </thead>
+        <tbody>
+          {people.map((p) => (
+            <tr key={p.id}>
+              <td>
+                <strong>{TYPE_LABEL[p.type]}</strong>
+              </td>
+              <td className={styles.mono}>{p.id}</td>
+              <td>{p.name}</td>
+              <td>
+                {p.changes
+                  .filter((c) => c.field !== 'active')
+                  .map((c) => (
+                    <div key={c.field}>
+                      {PERSON_FIELD_LABEL[c.field]}: {c.from || '—'} → {c.to || '—'}
+                    </div>
+                  ))}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function EvaluationTable({ rows }: { rows: EvaluationRow[] }) {
+  return (
+    <div className={styles.tableWrap}>
+      <table className={styles.table}>
+        <caption className={styles.captionLeft}>Evaluaciones leídas ({rows.length})</caption>
+        <thead>
+          <tr>
+            <th scope="col">Resultado</th>
+            <th scope="col">Nómina</th>
+            <th scope="col">Nombre</th>
+            <th scope="col">Línea · Operación</th>
+            <th scope="col">Nivel</th>
+            <th scope="col">Fecha</th>
+            <th scope="col">Dónde</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.where}>
+              <td>
+                <strong>{r.status}</strong>
+              </td>
+              <td className={styles.mono}>{r.employee}</td>
+              <td>{r.name}</td>
+              <td>
+                {r.line} · {r.operation} <span className="hint">({r.code})</span>
+              </td>
+              <td className={styles.nowrap}>
+                {r.level ? `${levelPct(r.level)} ${LEVEL_NAME[r.level]}` : '—'}
+              </td>
+              <td className={styles.nowrap}>{r.date}</td>
+              <td className="hint">{r.where}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

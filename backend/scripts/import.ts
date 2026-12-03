@@ -34,7 +34,7 @@ try {
         errors: 0,
         errorRows: [],
       }
-    : await importWorkbook(db, buf);
+    : await importWorkbook(db, buf, { by: actor.username });
   const { kind, counts, errors, errorRows } = result;
   recordAudit(db, actor, 'import', path.basename(file), { sha256, kind, ...counts, errors });
   console.log(`Importación terminada: ${kind}`);

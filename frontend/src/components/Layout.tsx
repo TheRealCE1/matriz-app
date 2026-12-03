@@ -1,5 +1,6 @@
 import {
   Award,
+  Factory,
   Grid3x3,
   KeyRound,
   LogOut,
@@ -11,7 +12,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
-import { ROLE_LABEL, type Role } from '../../../shared/schemas.ts';
+import { ROLE_LABEL, type Role, STAFF } from '../../../shared/schemas.ts';
 import { useAuth } from '../hooks/useAuth.tsx';
 import styles from '../pages/admin/admin.module.css';
 import { Header } from './Header.tsx';
@@ -27,10 +28,11 @@ interface Tab {
 }
 
 const TABS: Tab[] = [
-  { to: '/', label: 'Matriz', Icon: Grid3x3 },
-  { to: '/certificaciones', label: 'Certificaciones', Icon: Award },
+  { to: '/', label: 'Matriz', Icon: Grid3x3, roles: STAFF },
+  { to: '/lineas', label: 'Vista por línea', Icon: Factory, roles: STAFF },
+  { to: '/certificaciones', label: 'Certificaciones', Icon: Award, roles: STAFF },
   { to: '/personas', label: 'Buscar personas', Icon: Search },
-  { to: '/admin/importar', label: 'Importar datos', Icon: Upload, roles: ['admin'] },
+  { to: '/admin/importar', label: 'Importar datos', Icon: Upload, roles: STAFF },
   { to: '/admin/bitacora', label: 'Bitácora', Icon: ScrollText, roles: ['admin'] },
   { to: '/admin/usuarios', label: 'Usuarios', Icon: Users, roles: ['admin'] },
   { to: '/password', label: 'Mi contraseña', Icon: KeyRound },
@@ -115,5 +117,6 @@ export function Layout() {
 export function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
   const { user } = useAuth();
   if (user && roles.includes(user.role)) return children;
-  return <Navigate to="/" replace />;
+  // "Usuario" solo tiene la búsqueda; los demás regresan al inicio.
+  return <Navigate to={user && STAFF.includes(user.role) ? '/' : '/personas'} replace />;
 }

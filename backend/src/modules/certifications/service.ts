@@ -87,39 +87,47 @@ export function summarize(db: Db, f: CertificationFilters): CertificationsSummar
 
 /** Registra la certificación y, si es la más reciente de esa operación, actualiza la matriz. */
 export function createCertification(db: Db, b: z.output<typeof newCertificationBody>) {
-  return transaction(db, () => {
-    if (!one(db, 'SELECT 1 AS ok FROM employees WHERE id = ?', b.employee)) {
-      throw notFound('Colaborador');
-    }
-    const op = one<{ line: string; name: string }>(
-      db,
-      'SELECT line, name FROM operations WHERE code = ?',
-      b.code,
-    );
-    if (!op) throw notFound('Operación');
-    const completedAt = `${b.completedAt}:00`;
-    const newer = count(
-      db,
-      `SELECT COUNT(*) AS n FROM certifications
+  return transaction(db, () =>
+    insertCertification(db, { ...b, completedAt: `${b.completedAt}:00` }),
+  );
+}
+
+/** Igual que createCertification pero sin transacción propia (la pone quien llama). */
+export function insertCertification(
+  db: Db,
+  b: Omit<z.output<typeof newCertificationBody>, 'hours'> & { hours: number | null },
+) {
+  if (!one(db, 'SELECT 1 AS ok FROM employees WHERE id = ?', b.employee)) {
+    throw notFound('Colaborador');
+  }
+  const op = one<{ line: string; name: string }>(
+    db,
+    'SELECT line, name FROM operations WHERE code = ?',
+    b.code,
+  );
+  if (!op) throw notFound('Operación');
+  const completedAt = b.completedAt;
+  const newer = count(
+    db,
+    `SELECT COUNT(*) AS n FROM certifications
        WHERE employee = ? AND line = ? AND operation = ? AND completed_at > ?`,
-      b.employee,
-      op.line,
-      op.name,
-      completedAt,
-    );
-    const { lastId } = run(
-      db,
-      `INSERT INTO certifications (employee, line, operation, level, motive, hours, completed_at)
+    b.employee,
+    op.line,
+    op.name,
+    completedAt,
+  );
+  const { lastId } = run(
+    db,
+    `INSERT INTO certifications (employee, line, operation, level, motive, hours, completed_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      b.employee,
-      op.line,
-      op.name,
-      b.level,
-      b.motive,
-      b.hours,
-      completedAt,
-    );
-    if (newer === 0) setSkill(db, b.employee, b.code, b.level);
-    return lastId;
-  });
+    b.employee,
+    op.line,
+    op.name,
+    b.level,
+    b.motive,
+    b.hours,
+    completedAt,
+  );
+  if (newer === 0) setSkill(db, b.employee, b.code, b.level);
+  return lastId;
 }

@@ -1,0 +1,93 @@
+/* Vista por línea: tabla tipo hoja de Excel con encabezados verticales. */
+.wrap {
+  overflow: auto;
+  max-height: 75vh;
+}
+.grid {
+  border-collapse: collapse;
+  font-size: 13px;
+  background: #fff;
+}
+.grid th,
+.grid td {
+  border: 1px solid var(--c-border);
+  padding: 4px 8px;
+  text-align: left;
+}
+.grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--c-primary-soft);
+  vertical-align: bottom;
+}
+.grid tbody tr:hover td {
+  background: var(--c-primary-soft);
+}
+.other td {
+  color: var(--c-muted);
+  font-style: italic;
+}
+.grid tfoot th,
+.grid tfoot td {
+  font-weight: 700;
+  background: var(--c-surface);
+}
+.op {
+  width: 30px;
+  min-width: 30px;
+  text-align: center !important;
+}
+.op span {
+  display: inline-block;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  max-height: 220px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+.cell {
+  text-align: center !important;
+  color: #111;
+}
+.cell svg {
+  display: block;
+  margin: auto;
+}
+.count {
+  text-align: center !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Criticidad: básica verde, media blanca, crítica roja (como la nomenclatura del Excel). */
+.catC {
+  background: #92d050 !important;
+}
+.catB {
+  background: #fff !important;
+}
+.catA {
+  background: #ff3b30 !important;
+  color: #fff;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  align-items: center;
+}
+.legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend i {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--c-border);
+  border-radius: 3px;
+}

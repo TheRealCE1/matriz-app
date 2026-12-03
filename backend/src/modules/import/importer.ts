@@ -1,11 +1,17 @@
 import { normalizeText } from '../../../../shared/normalize.ts';
-import type { ImportSummary } from '../../../../shared/schemas.ts';
-import { all, count, type Db, run, transaction } from '../../db/connection.ts';
+import type { EvaluationRow, HeadcountChange, ImportSummary } from '../../../../shared/schemas.ts';
+import { all, count, type Db, one, run, transaction } from '../../db/connection.ts';
+import { insertCertification } from '../certifications/service.ts';
+import { setPersonFields } from '../people/service.ts';
 import {
+  type HeadcountPerson,
   invalidFile,
+  isHistory,
   linePrefix,
   openWorkbook,
+  parseEvaluations,
   parseGeneral,
+  parseHeadcount,
   parseHistory,
   parseIntranet,
   type Person,
@@ -31,15 +37,25 @@ const summary = (
  * Detecta el tipo de archivo por su contenido y lo importa en UNA transacción: si algo falla no
  * queda nada a medias. Reimportar el mismo archivo no duplica nada.
  */
-export async function importWorkbook(db: Db, buf: Buffer): Promise<ImportSummary> {
+export async function importWorkbook(
+  db: Db,
+  buf: Buffer,
+  { by = 'sistema', apply = true }: { by?: string; apply?: boolean } = {},
+): Promise<ImportSummary> {
   const wb = await openWorkbook(buf);
   const general = wb.getWorksheet('Matriz General');
-  if (general) return importGeneral(db, parseGeneral(general));
+  if (general) return importGeneral(db, parseGeneral(general), by);
   if (wb.worksheets.some((ws) => ws.name.startsWith('PG '))) {
     return importIntranet(db, parseIntranet(wb));
   }
+  const evaluations = parseEvaluations(wb);
+  if (evaluations) return importEvaluations(db, evaluations, apply);
   const first = wb.worksheets[0];
   if (!first) throw invalidFile('El archivo no contiene hojas');
+  if (!isHistory(first)) {
+    const headcount = wb.worksheets.map(parseHeadcount).find((h) => h && h.people.length > 0);
+    if (headcount) return importHeadcount(db, headcount, by, apply);
+  }
   return importHistory(db, parseHistory(first));
 }
 
@@ -54,11 +70,17 @@ function lineNames(db: Db) {
 }
 
 /** Da de alta a quien no existe, sin cambiar los datos de quien ya está. */
-function addMissingPeople(db: Db, people: Pick<Person, 'id' | 'name' | 'shift'>[]) {
+function addMissingPeople(
+  db: Db,
+  people: (Pick<Person, 'id' | 'name' | 'shift'> & Partial<Person>)[],
+) {
   const insert = db.prepare(
-    'INSERT INTO employees (id, name, name_norm, shift) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING',
+    `INSERT INTO employees (id, name, name_norm, area, shift, position) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT DO NOTHING`,
   );
-  for (const p of people) insert.run(p.id, p.name, normalizeText(p.name), p.shift);
+  for (const p of people) {
+    insert.run(p.id, p.name, normalizeText(p.name), p.area ?? '', p.shift, p.position ?? '');
+  }
 }
 
 /** Reemplaza los niveles que cargó este mismo archivo; los capturados en la app se conservan. */
@@ -70,7 +92,7 @@ function replaceSkills(db: Db, source: 'matriz' | 'intranet', skills: Skill[]) {
   for (const s of skills) insert.run(s.employee, s.code, s.level, source);
 }
 
-function importGeneral(db: Db, data: ReturnType<typeof parseGeneral>) {
+function importGeneral(db: Db, data: ReturnType<typeof parseGeneral>, by: string) {
   return transaction(db, () => {
     const upsertOperation = db.prepare(
       `INSERT INTO operations (code, name, line, zone, position, source)
@@ -79,13 +101,10 @@ function importGeneral(db: Db, data: ReturnType<typeof parseGeneral>) {
          zone = excluded.zone, position = excluded.position, source = excluded.source`,
     );
     for (const o of data.operations) upsertOperation.run(o.code, o.name, o.line, o.zone, o.col);
-    const upsertPerson = db.prepare(
-      `INSERT INTO employees (id, name, name_norm, area, shift, position) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET name = excluded.name, name_norm = excluded.name_norm,
-         area = excluded.area, shift = excluded.shift, position = excluded.position`,
-    );
-    for (const p of data.people) {
-      upsertPerson.run(p.id, p.name, normalizeText(p.name), p.area, p.shift, p.position);
+    addMissingPeople(db, data.people);
+    // Quien ya existía se actualiza dejando cada cambio en su historial.
+    for (const { id, name, area, shift, position } of data.people) {
+      setPersonFields(db, id, { name, area, shift, position }, 'matriz', by);
     }
     // Operaciones que antes solo estaban en intranet y ahora las define la matriz general.
     run(
@@ -203,6 +222,212 @@ function importHistory(db: Db, data: ReturnType<typeof parseHistory>) {
       },
       data.errors,
     );
+  });
+}
+
+const TYPE_ORDER = { alta: 0, reingreso: 1, cambio: 2, baja: 3 };
+const sameWords = (a: string, b: string) =>
+  normalizeText(a).split(' ').sort().join(' ') === normalizeText(b).split(' ').sort().join(' ');
+
+/**
+ * Headcount: la lista completa del personal activo. Quien no está en la app es alta; quien ya
+ * estaba se actualiza (línea, turno, puesto, máquina) con historial; quien estaba activo y ya no
+ * viene es baja (no se borra nada). Con apply = false todo corre en una transacción que se
+ * revierte: la vista previa es exactamente lo que se aplicaría.
+ */
+function importHeadcount(
+  db: Db,
+  data: NonNullable<ReturnType<typeof parseHeadcount>>,
+  by: string,
+  apply: boolean,
+): ImportSummary {
+  return previewable(db, apply, () => {
+    const before = new Map(
+      all<HeadcountPerson & { active: number }>(
+        db,
+        'SELECT id, name, area, shift, position, machine, active FROM employees',
+      ).map((r) => [r.id, r]),
+    );
+    const people: HeadcountChange[] = [];
+    let unchanged = 0;
+    for (const p of data.people) {
+      const old = before.get(p.id);
+      if (!old) {
+        addMissingPeople(db, [{ shift: '', ...p }]);
+        if (p.machine) run(db, 'UPDATE employees SET machine = ? WHERE id = ?', p.machine, p.id);
+        run(
+          db,
+          `INSERT INTO employee_history (employee, field, old_value, new_value, source, username)
+           VALUES (?, 'active', '', 'Alta', 'headcount', ?)`,
+          p.id,
+          by,
+        );
+        people.push({ id: p.id, name: p.name, type: 'alta', changes: [] });
+        continue;
+      }
+      // Solo cuenta como cambio lo que difiere de verdad (no mayúsculas, acentos u orden del nombre).
+      const next: Parameters<typeof setPersonFields>[2] = { active: true };
+      if (!sameWords(old.name, p.name)) next.name = p.name;
+      for (const k of ['area', 'shift', 'position', 'machine'] as const) {
+        const v = p[k];
+        if (v !== undefined && normalizeText(v) !== normalizeText(old[k] ?? '')) next[k] = v;
+      }
+      const changes = setPersonFields(db, p.id, next, 'headcount', by);
+      if (old.active === 0) {
+        people.push({ id: p.id, name: p.name, type: 'reingreso', changes });
+      } else if (changes.length > 0) {
+        people.push({ id: p.id, name: p.name, type: 'cambio', changes });
+      } else unchanged++;
+    }
+    const inFile = new Set(data.people.map((p) => p.id));
+    for (const old of before.values()) {
+      if (old.active === 0 || inFile.has(old.id)) continue;
+      const changes = setPersonFields(db, old.id, { active: false }, 'headcount', by);
+      people.push({ id: old.id, name: old.name, type: 'baja', changes });
+    }
+    people.sort((a, b) => TYPE_ORDER[a.type] - TYPE_ORDER[b.type] || a.name.localeCompare(b.name));
+    const n = (type: HeadcountChange['type']) => people.filter((p) => p.type === type).length;
+    return {
+      ...summary(
+        'Headcount',
+        {
+          [`Personas en el archivo (hoja "${data.sheet}")`]: data.people.length,
+          Altas: n('alta'),
+          Bajas: n('baja'),
+          Reingresos: n('reingreso'),
+          'Con cambios': n('cambio'),
+          'Sin cambios': unchanged,
+        },
+        data.errors,
+      ),
+      pending: !apply,
+      people,
+    };
+  });
+}
+
+/**
+ * Corre `fn` en una transacción. Con apply = false la revierte al final: la vista previa es
+ * exactamente lo que se aplicaría.
+ */
+function previewable<T>(db: Db, apply: boolean, fn: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec(apply ? 'COMMIT' : 'ROLLBACK');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+export const EVALUATION_MOTIVE = 'Evaluación de operador (F.P.6.0.6-42)';
+
+/**
+ * Formato de evaluación de operadores: cada "A" con nivel se registra como certificación (y sube
+ * la matriz si es la más reciente). Las "R" (re-entrenar) solo se listan. La persona debe existir
+ * en la app (las altas llegan por headcount). Reimportar el mismo formato no duplica.
+ */
+function importEvaluations(
+  db: Db,
+  data: NonNullable<ReturnType<typeof parseEvaluations>>,
+  apply: boolean,
+): ImportSummary {
+  return previewable(db, apply, () => {
+    const errors = [...data.errors];
+    const evaluations: EvaluationRow[] = [];
+    const catalog = all<{ code: string; line: string; name: string }>(
+      db,
+      'SELECT code, line, name FROM operations',
+    );
+    for (const e of data.rows) {
+      const person = one<{ name: string }>(
+        db,
+        'SELECT name FROM employees WHERE id = ?',
+        e.employee,
+      );
+      if (!person) {
+        errors.push({ where: e.where, message: `La nómina ${e.employee} no está en la app` });
+        continue;
+      }
+      // El evaluador elige el NOMBRE; el código lo pone una fórmula con el catálogo propio del
+      // formato, que no siempre coincide con el de la app. El código vale solo si el nombre
+      // coincide; si no, se busca el nombre (primero en la misma línea del código).
+      const byCode = e.code ? catalog.find((o) => o.code === e.code) : undefined;
+      const named = e.operationName
+        ? catalog.filter((o) => normalizeText(o.name) === normalizeText(e.operationName))
+        : [];
+      const single = <T>(list: T[]) => (list.length === 1 ? list[0] : undefined);
+      const op =
+        !e.operationName ||
+        (byCode && normalizeText(byCode.name) === normalizeText(e.operationName))
+          ? byCode
+          : (single(named.filter((o) => linePrefix(o.code) === linePrefix(e.code))) ??
+            single(named));
+      if (!op) {
+        errors.push({
+          where: e.where,
+          message:
+            named.length > 1
+              ? `Hay varias operaciones "${e.operationName}" en el catálogo; no se sabe cuál es`
+              : byCode
+                ? `El formato dice "${e.operationName}", pero ${e.code} en la app es "${byCode.name}" y ese nombre no está en el catálogo`
+                : `No existe la operación ${e.code || e.operationName} en el catálogo`,
+        });
+        continue;
+      }
+      const row = {
+        where: e.where,
+        employee: e.employee,
+        name: person.name,
+        line: op.line,
+        code: op.code,
+        operation: op.name,
+        level: e.level,
+        date: e.date.slice(0, 10),
+      };
+      if (e.result === 'R') {
+        evaluations.push({ ...row, status: 're-entrenar' });
+        continue;
+      }
+      const level = e.level ?? 0;
+      const dup = one(
+        db,
+        `SELECT 1 AS ok FROM certifications WHERE employee = ? AND line = ? AND operation = ?
+           AND level = ? AND completed_at = ?`,
+        e.employee,
+        op.line,
+        op.name,
+        level,
+        e.date,
+      );
+      if (!dup) {
+        insertCertification(db, {
+          employee: e.employee,
+          code: op.code,
+          level,
+          motive: EVALUATION_MOTIVE,
+          hours: null,
+          completedAt: e.date,
+        });
+      }
+      evaluations.push({ ...row, status: dup ? 'ya registrada' : 'nueva' });
+    }
+    const n = (s: EvaluationRow['status']) => evaluations.filter((r) => r.status === s).length;
+    return {
+      ...summary(
+        'Evaluación de operadores',
+        {
+          'Certificaciones nuevas': n('nueva'),
+          'Ya registradas (sin cambio)': n('ya registrada'),
+          'Re-entrenar (no certifica)': n('re-entrenar'),
+        },
+        errors,
+      ),
+      pending: !apply,
+      evaluations,
+    };
   });
 }
 

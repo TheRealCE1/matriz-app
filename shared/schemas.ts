@@ -86,6 +86,7 @@ export const newCertificationBody = z
 export const personBody = z
   .object({
     area: optional(200),
+    machine: optional(200),
     shift: optional(100),
     position: optional(200),
     skills: z
@@ -124,8 +125,31 @@ export interface Operation {
   category: Category;
 }
 
+/** Datos del colaborador que guardan historial, con su nombre visible. */
+export const PERSON_FIELD_LABEL = {
+  name: 'Nombre',
+  area: 'Línea',
+  machine: 'Máquina',
+  position: 'Puesto',
+  shift: 'Turno',
+  active: 'Estado',
+} as const;
+export type PersonField = keyof typeof PERSON_FIELD_LABEL;
+export interface FieldChange {
+  field: PersonField;
+  from: string;
+  to: string;
+}
+export interface HistoryItem extends FieldChange {
+  source: string;
+  username: string;
+  changedAt: string;
+}
+
 export interface FilterOptions {
   employees: number;
+  /** Valores ya guardados en los colaboradores activos, para elegir al editar. */
+  saved: { areas: string[]; machines: string[]; positions: string[]; shifts: string[] };
   pgs: string[];
   operations: Operation[];
   /** Líneas y operaciones que solo existen en el historial (ya no están en el catálogo). */
@@ -168,17 +192,67 @@ export interface CertificationsSummary {
 export interface PersonRecord extends Omit<PersonBody, 'skills'> {
   id: string;
   name: string;
+  active: boolean;
+  history: HistoryItem[];
   skills: (Operation & { level: number })[];
   certifications: number;
 }
 
 export interface ImportSummary {
   /** Tipo de archivo detectado por su contenido. */
-  kind: 'Matriz general' | 'Matrices en intranet' | 'Historial de certificaciones';
+  kind:
+    | 'Matriz general'
+    | 'Matrices en intranet'
+    | 'Historial de certificaciones'
+    | 'Headcount'
+    | 'Evaluación de operadores';
+  /** Headcount y evaluaciones: true = solo vista previa, nada se guardó todavía. */
+  pending?: boolean;
+  /** Evaluación de operadores: cada renglón evaluado y qué se hace con él. */
+  evaluations?: EvaluationRow[];
+  /** Headcount: altas, bajas, reingresos y cambios por persona. */
+  people?: HeadcountChange[];
   /** Conteos con su etiqueta, en el orden en que se muestran. */
   counts: Record<string, number>;
   errors: number;
   errorRows: { where: string; message: string }[];
+}
+
+export interface EvaluationRow {
+  where: string;
+  employee: string;
+  name: string;
+  line: string;
+  /** Código del catálogo de la app con que se registra. */
+  code: string;
+  operation: string;
+  level: number | null;
+  date: string;
+  status: 'nueva' | 'ya registrada' | 're-entrenar';
+}
+
+export interface HeadcountChange {
+  id: string;
+  name: string;
+  type: 'alta' | 'baja' | 'reingreso' | 'cambio';
+  changes: FieldChange[];
+}
+
+export const lineBody = z.object({ line: text(200) }).strict();
+/** Vista general de una línea: sus operaciones y la gente de la línea con su nivel en cada una. */
+export interface LineOverview {
+  columns: Operation[];
+  people: {
+    id: string;
+    name: string;
+    area: string;
+    shift: string;
+    position: string;
+    machine: string;
+    /** false = de otra línea, pero con alguna operación de esta certificada. */
+    inLine: boolean;
+    levels: Record<string, number>;
+  }[];
 }
 
 export const AUDIT_ACTIONS = [
@@ -219,9 +293,11 @@ export type Role = (typeof ROLES)[number];
 /** Nombre visible de cada rol. */
 export const ROLE_LABEL: Record<Role, string> = {
   admin: 'Smart Factory',
-  supervisor: 'Supervisor',
-  consulta: 'Consulta',
+  supervisor: 'RH',
+  consulta: 'Usuario',
 };
+/** Smart Factory y RH: matriz, líneas, certificaciones, edición de personas e importación. */
+export const STAFF: Role[] = ['admin', 'supervisor'];
 
 /** Alta de usuario desde la pantalla de admin (mismas reglas que `npm run create-user`). */
 export const createUserBody = z

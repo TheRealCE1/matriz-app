@@ -9,6 +9,7 @@ import {
   levelPct,
   LEVELS,
   type Operation,
+  PERSON_FIELD_LABEL,
   type PersonBody,
   type PersonRecord,
 } from '../../../shared/schemas.ts';
@@ -17,6 +18,7 @@ import { OperationPicker } from '../components/OperationPicker.tsx';
 import { EmptyState, ErrorState, Spinner } from '../components/StateViews.tsx';
 import { useToast } from '../components/Toast.tsx';
 import { useAuth } from '../hooks/useAuth.tsx';
+import { useFilterOptions } from '../hooks/useFilterOptions.ts';
 import admin from './admin/admin.module.css';
 import styles from './matrix.module.css';
 
@@ -64,9 +66,18 @@ export function PersonPage() {
       <section className={`${admin.panel} ${admin.personCard}`}>
         <div className={admin.pageHead} style={{ margin: 0 }}>
           <div>
-            <h1 className={admin.pageTitle}>{p.name}</h1>
+            <h1 className={admin.pageTitle}>
+              {p.name}{' '}
+              {!p.active && (
+                <span className="chip" style={{ color: 'var(--c-danger)' }}>
+                  Baja
+                </span>
+              )}
+            </h1>
             <p className={admin.pageSub}>
-              {[`Nómina ${p.id}`, p.area, p.position, p.shift].filter(Boolean).join(' · ')}
+              {[`Nómina ${p.id}`, p.area, p.machine && `Máquina ${p.machine}`, p.position, p.shift]
+                .filter(Boolean)
+                .join(' · ')}
             </p>
           </div>
           {canEdit && !editing && (
@@ -156,7 +167,100 @@ function Details({ person: p }: { person: PersonRecord }) {
           </div>
         ))}
       </section>
+      <section className={`${admin.panel} ${admin.stack}`}>
+        <h2 className={admin.sectionTitle}>Historial de cambios</h2>
+        {p.history.length === 0 && <p className="hint">Sin cambios registrados.</p>}
+        {p.history.length > 0 && (
+          <div className={admin.tableWrap}>
+            <table className={admin.table}>
+              <thead>
+                <tr>
+                  <th scope="col">Fecha</th>
+                  <th scope="col">Dato</th>
+                  <th scope="col">Antes</th>
+                  <th scope="col">Después</th>
+                  <th scope="col">Origen</th>
+                </tr>
+              </thead>
+              <tbody>
+                {p.history.map((h, i) => (
+                  <tr key={i}>
+                    <td className={admin.nowrap}>
+                      {new Date(h.changedAt).toLocaleString('es-MX')}
+                    </td>
+                    <td>{PERSON_FIELD_LABEL[h.field]}</td>
+                    <td>{h.from || '—'}</td>
+                    <td>{h.to || '—'}</td>
+                    <td className="hint">
+                      {SOURCE_LABEL[h.source] ?? h.source} · {h.username}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </>
+  );
+}
+
+const SOURCE_LABEL: Record<string, string> = {
+  app: 'Editado en la app',
+  headcount: 'Headcount',
+  matriz: 'Matriz general',
+};
+
+const OTHER = '__otro__';
+
+/** Lista de valores ya guardados; "Otro…" permite escribir uno nuevo. */
+function SavedField({
+  id,
+  label,
+  value,
+  saved,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  saved: string[];
+  onChange: (v: string) => void;
+}) {
+  const [custom, setCustom] = useState(false);
+  const options = value && !saved.includes(value) ? [value, ...saved] : saved;
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      {custom ? (
+        <input
+          id={id}
+          className="input"
+          value={value}
+          maxLength={200}
+          autoFocus
+          onChange={(e) => onChange(e.target.value)}
+        />
+      ) : (
+        <select
+          id={id}
+          className="select"
+          value={value}
+          onChange={(e) => {
+            if (e.target.value === OTHER) {
+              setCustom(true);
+              onChange('');
+            } else onChange(e.target.value);
+          }}
+        >
+          <option value="">—</option>
+          {options.map((o) => (
+            <option key={o}>{o}</option>
+          ))}
+          <option value={OTHER}>Otro (escribir)…</option>
+        </select>
+      )}
+    </div>
   );
 }
 
@@ -168,8 +272,17 @@ const patchAt = <T,>(list: T[], i: number, patch: Partial<T>) =>
 const without = <T,>(list: T[], i: number) => list.filter((_, j) => j !== i);
 
 function Editor({ person, onDone }: { person: PersonRecord; onDone: () => void }) {
-  const { area, shift, position, skills, courses, objectives } = person;
-  const [d, setD] = useState<Draft>({ area, shift, position, skills, courses, objectives });
+  const { area, machine, shift, position, skills, courses, objectives } = person;
+  const [d, setD] = useState<Draft>({
+    area,
+    machine,
+    shift,
+    position,
+    skills,
+    courses,
+    objectives,
+  });
+  const saved = useFilterOptions().data?.saved;
   const queryClient = useQueryClient();
   const notify = useToast();
   const patch = (p: Partial<Draft>) => setD((prev) => ({ ...prev, ...p }));
@@ -184,6 +297,8 @@ function Editor({ person, onDone }: { person: PersonRecord; onDone: () => void }
       queryClient.setQueryData(['person', person.id], saved);
       void queryClient.invalidateQueries({ queryKey: ['matrix'] });
       void queryClient.invalidateQueries({ queryKey: ['search'] });
+      void queryClient.invalidateQueries({ queryKey: ['line'] });
+      void queryClient.invalidateQueries({ queryKey: ['filters'] });
       notify('Perfil actualizado');
       onDone();
     },
@@ -207,23 +322,25 @@ function Editor({ person, onDone }: { person: PersonRecord; onDone: () => void }
         <h2 className={admin.sectionTitle}>Datos</h2>
         {(
           [
-            ['area', 'Área / línea'],
-            ['position', 'Puesto'],
-            ['shift', 'Turno'],
+            ['area', 'Línea', 'areas'],
+            ['machine', 'Máquina', 'machines'],
+            ['position', 'Puesto', 'positions'],
+            ['shift', 'Turno', 'shifts'],
           ] as const
-        ).map(([k, label]) => (
-          <div className="field" key={k}>
-            <label htmlFor={`p-${k}`}>{label}</label>
-            <input
-              id={`p-${k}`}
-              className="input"
-              value={d[k]}
-              maxLength={100}
-              onChange={(e) => patch({ [k]: e.target.value })}
-            />
-          </div>
+        ).map(([k, label, list]) => (
+          <SavedField
+            key={k}
+            id={`p-${k}`}
+            label={label}
+            value={d[k]}
+            saved={saved?.[list] ?? []}
+            onChange={(v) => patch({ [k]: v })}
+          />
         ))}
-        <p className="hint">Al volver a importar la matriz general se toman los datos del Excel.</p>
+        <p className="hint">
+          Cada cambio queda en el historial de la persona. Un headcount o la matriz general
+          posteriores pueden volver a cambiar estos datos (también queda registrado).
+        </p>
       </section>
 
       <section className={`${admin.panel} ${admin.stack}`}>

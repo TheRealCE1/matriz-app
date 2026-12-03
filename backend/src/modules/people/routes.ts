@@ -36,8 +36,9 @@ export async function peopleRoutes(app: FastifyInstance) {
     { preHandler: requireAuth({ roles: ['admin', 'supervisor'] }) },
     async (req) => {
       const { id } = employeeParam.parse(req.params);
-      const levels = updatePerson(app.db, id, personBody.parse(req.body));
-      recordAudit(app.db, actorOf(req), 'person_update', id, { levels });
+      const actor = actorOf(req);
+      const levels = updatePerson(app.db, id, personBody.parse(req.body), actor.username);
+      recordAudit(app.db, actor, 'person_update', id, { levels });
       return getPerson(app.db, id);
     },
   );

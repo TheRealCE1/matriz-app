@@ -386,3 +386,226 @@ export function parseHistory(ws: ExcelJS.Worksheet) {
   }
   return { rows, errors };
 }
+
+// ── Headcount (plantilla de personal) ───────────────────────────────────────────────────────
+
+/** Encabezados aceptados (sin acentos ni mayúsculas). Nómina y nombre son obligatorios. */
+const HEADCOUNT_COLUMNS = {
+  id: [
+    'nomina',
+    'no nomina',
+    'num nomina',
+    'numero de nomina',
+    'no de nomina',
+    'numero nomina',
+    'numero de empleado',
+    'numero empleado',
+    'no empleado',
+    'no de empleado',
+    'num empleado',
+    'codigo de empleado',
+    'id empleado',
+    'employee id',
+    'personal number',
+    'numero personal',
+    'no personal',
+  ],
+  name: [
+    'nombre',
+    'nombre completo',
+    'nombre del empleado',
+    'nombre empleado',
+    'nombre del colaborador',
+    'colaborador',
+    'empleado',
+    'employee name',
+    'name',
+  ],
+  area: ['linea en tres', 'linea', 'area', 'linea de produccion', 'linea asignada', 'celda'],
+  shift: ['turno', 'horario', 'shift'],
+  position: [
+    'puesto',
+    'posicion',
+    'descripcion de puesto',
+    'puesto de trabajo',
+    'job title',
+    'position',
+  ],
+  machine: ['maquina', 'maquina asignada', 'equipo', 'estacion', 'estacion de trabajo'],
+} as const;
+export type HeadcountColumn = keyof typeof HEADCOUNT_COLUMNS;
+export type HeadcountPerson = { id: string; name: string } & Partial<
+  Record<Exclude<HeadcountColumn, 'id' | 'name'>, string>
+>;
+
+/**
+ * Hoja con una fila por persona (nómina, nombre y opcionalmente línea, turno, puesto, máquina).
+ * Devuelve null si la hoja no tiene esos encabezados. Las columnas que no vienen no se tocan.
+ */
+export function parseHeadcount(ws: ExcelJS.Worksheet) {
+  const header = new Map<HeadcountColumn, number>();
+  let headRow = 0;
+  for (let row = 1; row <= Math.min(ws.rowCount, 20) && !headRow; row++) {
+    header.clear();
+    for (let col = 1; col <= ws.columnCount; col++) {
+      const name = normalizeText(text(ws, row, col));
+      const key = (Object.keys(HEADCOUNT_COLUMNS) as HeadcountColumn[]).find((k) =>
+        (HEADCOUNT_COLUMNS[k] as readonly string[]).includes(name),
+      );
+      if (key && !header.has(key)) header.set(key, col);
+    }
+    if (header.has('id') && header.has('name')) headRow = row;
+  }
+  if (!headRow) return null;
+  const people = new Map<string, HeadcountPerson>();
+  const errors: RowError[] = [];
+  for (let row = headRow + 1; row <= ws.rowCount; row++) {
+    const str = (k: HeadcountColumn) => {
+      const col = header.get(k);
+      return col ? text(ws, row, col) : '';
+    };
+    if (!str('id') && !str('name')) continue;
+    if (normalizeText(str('id')) === 'total') continue;
+    const id = employeeId(str('id'));
+    if (!id || !str('name')) {
+      errors.push({ where: `${ws.name}!Fila ${row}`, message: 'Nómina o nombre inválido' });
+      continue;
+    }
+    if (people.has(id)) {
+      errors.push({
+        where: `${ws.name}!Fila ${row}`,
+        message: `Nómina ${id} repetida (se usa la primera)`,
+      });
+      continue;
+    }
+    const p: HeadcountPerson = { id, name: str('name') };
+    // Celda vacía = sin dato: no borra lo que ya se tiene.
+    for (const k of ['area', 'shift', 'position', 'machine'] as const) {
+      if (header.has(k) && str(k)) p[k] = str(k);
+    }
+    people.set(id, p);
+  }
+  return { sheet: ws.name, columns: [...header.keys()], people: [...people.values()], errors };
+}
+
+/** ¿La hoja tiene la columna ID CERTIFICACION del historial en sus primeras filas? */
+export function isHistory(ws: ExcelJS.Worksheet) {
+  for (let row = 1; row <= Math.min(ws.rowCount, 10); row++) {
+    for (let col = 1; col <= ws.columnCount; col++) {
+      if (HISTORY_COLUMNS.id.includes(normalizeText(text(ws, row, col)) as 'id certificacion')) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// ── F.P.6.0.6-42 Formato de respuesta de evaluación de operadores ──────────────────────────
+
+export interface Evaluation {
+  where: string;
+  employee: string;
+  /** Código C-XXXX-NN; vacío si la fórmula no trae resultado (se busca por nombre). */
+  code: string;
+  /** Nombre de la operación escrito en el formato (renglón de abajo del código). */
+  operationName: string;
+  /** 'A' aprobó (certifica en `level`), 'R' re-entrenar (no certifica). */
+  result: 'A' | 'R';
+  level: number | null;
+  date: string;
+}
+
+/** Fecha del formato: celda de fecha, o texto día/mes/año (formato de México). */
+function evaluationDate(v: unknown): string | null {
+  const dmy = typeof v === 'string' ? /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(v.trim()) : null;
+  return dmy ? parseDate(`${dmy[3]}-${pad(Number(dmy[2]))}-${pad(Number(dmy[1]))}`) : parseDate(v);
+}
+
+/**
+ * Calificación check list: A = aprobó, R = re-entrenar, "--" o vacío = no se aplicó, más el nivel
+ * evaluado (1-4 o 25/50/75/100 %). La plantilla en blanco trae "1 2 3 4": ese texto no es nivel.
+ * null = no se aplicó; string = error.
+ */
+export function evaluationResult(
+  raw: string,
+): Pick<Evaluation, 'result' | 'level'> | null | string {
+  const s = raw.toUpperCase().replace(/\s+/g, ' ').trim();
+  const stripped = s.replace(/[^A-Z0-9%-]/g, '');
+  if (!stripped || /^-+$/.test(stripped) || stripped === '1234') return null;
+  const result = /(^|[^A-Z])R([^A-Z]|$)/.test(s)
+    ? 'R'
+    : /(^|[^A-Z])A([^A-Z]|$)/.test(s)
+      ? 'A'
+      : null;
+  const pcts = [...s.matchAll(/(25|50|75|100)\s*%/g)].map((m) => Number(m[1]) / 25);
+  const digits = [...s.replace(/(25|50|75|100)\s*%/g, '').matchAll(/(?<!\d)[1-4](?!\d)/g)].map(
+    (m) => Number(m[0]),
+  );
+  const levels = [...new Set([...pcts, ...digits])];
+  if (!result)
+    return `Calificación "${raw}" sin resultado (A = aprobó, R = re-entrenar, -- = no aplicó)`;
+  if (result === 'R') return { result, level: levels.length === 1 ? (levels[0] ?? null) : null };
+  if (levels.length !== 1) return `Calificación "${raw}": falta el nivel (1-4) o hay más de uno`;
+  return { result, level: levels[0] ?? null };
+}
+
+/**
+ * Hojas con el formato F.P.6.0.6-42: encabezado "No. Nómina … Calificación check list" y cada
+ * evaluación en dos renglones (código de la operación arriba y su nombre abajo). Si la nómina se
+ * escribe una sola vez para varias operaciones, aplica a los renglones siguientes.
+ * Devuelve null si ninguna hoja tiene ese formato.
+ */
+export function parseEvaluations(wb: ExcelJS.Workbook) {
+  const rows: Evaluation[] = [];
+  const errors: RowError[] = [];
+  let found = false;
+  for (const ws of wb.worksheets) {
+    let head = 0;
+    let col: Partial<Record<'id' | 'date' | 'code' | 'result', number>> = {};
+    for (let row = 1; row <= Math.min(ws.rowCount, 30) && !head; row++) {
+      col = {};
+      for (let c = 1; c <= ws.columnCount; c++) {
+        const h = normalizeText(text(ws, row, c));
+        if (h === 'no nomina' || h === 'nomina') col.id = c;
+        else if (h === 'fecha') col.date = c;
+        else if (h.startsWith('codigo de operacion')) col.code = c;
+        else if (h.startsWith('calificacion')) col.result = c;
+      }
+      if (col.id && col.date && col.code && col.result) head = row;
+    }
+    if (!head) continue;
+    found = true;
+    const at = (row: number, k: keyof typeof col) => text(ws, row, col[k] ?? 0);
+    let employee = '';
+    for (let row = head + 1; row <= ws.rowCount; row++) {
+      const code = at(row, 'code');
+      const rawId = at(row, 'id');
+      if (rawId) employee = employeeId(rawId) ?? '';
+      // Solo el renglón de arriba de cada evaluación tiene calificación (la celda está combinada).
+      const graded = evaluationResult(at(row, 'result'));
+      if (graded === null) continue; // vacío, de firmas o no se aplicó la evaluación
+      const where = `${ws.name}!Fila ${row}`;
+      const date = evaluationDate(plain(ws.getRow(row).getCell(col.date ?? 0).value));
+      const bad = [
+        !employee && 'nómina inválida o vacía',
+        !date && 'fecha inválida o vacía',
+        !CODE.test(code) && !at(row + 1, 'code') && 'falta la operación',
+        date && Date.parse(date) > Date.now() + 86_400_000 && 'fecha futura',
+        typeof graded === 'string' && graded,
+      ].filter(Boolean);
+      if (bad.length > 0 || typeof graded === 'string' || !date) {
+        errors.push({ where, message: `${code || 'Evaluación'}: ${bad.join('; ')}` });
+        continue;
+      }
+      rows.push({
+        where,
+        employee,
+        code: CODE.test(code) ? code : '',
+        operationName: at(row + 1, 'code'),
+        date,
+        ...graded,
+      });
+    }
+  }
+  return found ? { rows, errors } : null;
+}

@@ -402,6 +402,10 @@ textarea {
   background: var(--c-success-soft);
   color: #0c5a2e;
 }
+.alert-warning {
+  background: var(--c-warning-soft);
+  color: var(--c-warning);
+}
 .alert-info {
   background: var(--c-primary-soft);
   color: #00376f;

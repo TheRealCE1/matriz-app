@@ -1,16 +1,16 @@
 import type { FastifyInstance } from 'fastify';
-import { certificationsBody, newCertificationBody } from '../../../../shared/schemas.ts';
+import { certificationsBody, newCertificationBody, STAFF } from '../../../../shared/schemas.ts';
 import { actorOf, requireAuth } from '../../plugins/auth.ts';
 import { recordAudit } from '../audit/service.ts';
 import { createCertification, listCertifications, summarize } from './service.ts';
 
 /** /api/certifications — consulta: todos los roles; registro: supervisor y admin. */
 export async function certificationRoutes(app: FastifyInstance) {
-  app.post('/query', { preHandler: requireAuth() }, async (req) =>
+  app.post('/query', { preHandler: requireAuth({ roles: STAFF }) }, async (req) =>
     listCertifications(app.db, certificationsBody.parse(req.body)),
   );
 
-  app.post('/summary', { preHandler: requireAuth() }, async (req) =>
+  app.post('/summary', { preHandler: requireAuth({ roles: STAFF }) }, async (req) =>
     summarize(app.db, certificationsBody.parse(req.body)),
   );
 

@@ -49,8 +49,9 @@ export function UsersPage() {
         <div>
           <h1 className={styles.pageTitle}>Usuarios</h1>
           <p className={styles.pageSub}>
-            Consulta solo ve la información. Supervisor además registra certificaciones y edita
-            perfiles. Smart Factory también importa datos, ve la bitácora y administra usuarios.
+            Usuario solo busca personas y ve su perfil. RH además ve la matriz, la vista por línea y
+            las certificaciones, registra certificaciones, edita perfiles e importa los Excel. Smart
+            Factory también ve la bitácora y administra usuarios.
           </p>
         </div>
       </div>

@@ -123,6 +123,114 @@ describe('importación', () => {
     await expect(importWorkbook(t.db, await save(wb))).rejects.toThrow('no reconocido');
   });
 
+  it('headcount: vista previa sin cambios; luego altas, bajas, reingresos y cambios con historial', async () => {
+    await importWorkbook(t.db, await generalBook());
+    const headcount = async () => {
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet('HC');
+      ws.addRow(['Reporte de plantilla']);
+      ws.addRow(['No. Empleado', 'Nombre Completo', 'Línea en Tres', 'Turno', 'Máquina']);
+      ws.addRow(['0101', 'Ana Peña López', 'LINEA A3', 'Matutino', 'KUKA 1']); // cambio
+      ws.addRow([103, 'MORA DÍAZ, EVA', 'LINEA A3', 'Nocturno', '']); // alta
+      ws.addRow([103, 'DUPLICADA', '', '', '']);
+      return save(wb);
+    };
+    const preview = await importWorkbook(t.db, await headcount(), { apply: false });
+    expect(preview).toMatchObject({ kind: 'Headcount', pending: true, errors: 1 });
+    expect(preview.people?.map((p) => [p.id, p.type])).toEqual([
+      ['103', 'alta'],
+      ['101', 'cambio'],
+      ['102', 'baja'],
+    ]);
+    // El nombre en otro orden y con otras mayúsculas no cuenta como cambio.
+    expect(preview.people?.[1]?.changes.map((c) => c.field)).toEqual(['area', 'machine']);
+    expect(one(t.db, "SELECT COUNT(*) AS n FROM employees WHERE id = '103'")).toEqual({ n: 0 });
+
+    const res = await importWorkbook(t.db, await headcount(), { by: 'ana' });
+    expect(res.pending).toBe(false);
+    expect(all(t.db, 'SELECT id, area, machine, active FROM employees ORDER BY id')).toEqual([
+      { id: '101', area: 'LINEA A3', machine: 'KUKA 1', active: 1 },
+      { id: '102', area: 'A0', machine: '', active: 0 },
+      { id: '103', area: 'LINEA A3', machine: '', active: 1 },
+    ]);
+    expect(
+      all(
+        t.db,
+        "SELECT field, old_value, new_value, username FROM employee_history WHERE employee = '101'",
+      ),
+    ).toEqual([
+      { field: 'area', old_value: 'A0', new_value: 'LINEA A3', username: 'ana' },
+      { field: 'machine', old_value: '', new_value: 'KUKA 1', username: 'ana' },
+    ]);
+    // Reimportar el mismo headcount no cambia nada.
+    const again = await importWorkbook(t.db, await headcount());
+    expect(again.people).toEqual([]);
+  });
+
+  it('evaluación de operadores: vista previa, certifica las A, lista las R y no duplica', async () => {
+    await importWorkbook(t.db, await generalBook());
+    const evaluation = async () => {
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet('Plantilla de calificación');
+      ws.addRow(['FORMATO DE RESPUESTAS DE EVALUACIÓN A OPERADORES']);
+      ws.addRow([]);
+      ws.addRow([
+        '#',
+        'No. Nómina',
+        'Nombre Completo',
+        'Fecha',
+        'Firma del Operador',
+        'Código de operación / Nombre de operación',
+        'Calificación check list',
+      ]);
+      const d = new Date('2026-11-20T00:00:00Z');
+      ws.addRow([1, 101, '', d, '', 'C-MOA0-00', 'A  3']);
+      ws.addRow(['', '', '', '', '', 'Armar', '']);
+      ws.addRow([2, '', '', d, '', 'C-MOA0-01', 'R']); // misma nómina de arriba
+      ws.addRow(['', '', '', '', '', 'Sellar', '']);
+      ws.addRow([3, 999, '', d, '', 'C-MOA0-00', 'A 4']); // no está en la app
+      ws.addRow(['', '', '', '', '', 'Armar', '']);
+      ws.addRow([4, 102, '', d, '', 'C-MOA0-00', '1 2 3 4']); // plantilla sin llenar
+      ws.addRow(['', '', '', '', '', 'Armar', '']);
+      ws.addRow([5, 102, '', '20/11/2026', '', '', 'A 100%']); // sin código: se busca por nombre
+      ws.addRow(['', '', '', '', '', 'Sellar', '']);
+      // El código del formato no corresponde al nombre elegido: manda el nombre.
+      ws.addRow([6, 102, '', d, '', 'C-KT71-00', 'A 1']);
+      ws.addRow(['', '', '', '', '', 'ARMAR', '']);
+      // Ni el código ni el nombre existen en la app: error, no se adivina.
+      ws.addRow([7, 102, '', d, '', 'C-XXXX-00', 'A 1']);
+      ws.addRow(['', '', '', '', '', 'Inventada', '']);
+      return save(wb);
+    };
+    const preview = await importWorkbook(t.db, await evaluation(), { apply: false });
+    expect(preview).toMatchObject({ kind: 'Evaluación de operadores', pending: true, errors: 2 });
+    expect(preview.evaluations?.map((e) => [e.employee, e.operation, e.level, e.status])).toEqual([
+      ['101', 'Armar', 3, 'nueva'],
+      ['101', 'Sellar', null, 're-entrenar'],
+      ['102', 'Sellar', 4, 'nueva'],
+      ['102', 'Armar', 1, 'nueva'],
+    ]);
+    expect(one(t.db, 'SELECT COUNT(*) AS n FROM certifications')).toEqual({ n: 0 });
+
+    await importWorkbook(t.db, await evaluation());
+    expect(
+      all(t.db, 'SELECT employee, operation, level, completed_at FROM certifications ORDER BY id'),
+    ).toEqual([
+      { employee: '101', operation: 'Armar', level: 3, completed_at: '2026-11-20T00:00:00' },
+      { employee: '102', operation: 'Sellar', level: 4, completed_at: '2026-11-20T00:00:00' },
+      { employee: '102', operation: 'Armar', level: 1, completed_at: '2026-11-20T00:00:00' },
+    ]);
+    expect(
+      one(t.db, "SELECT level, source FROM skills WHERE employee = '101' AND code = 'C-MOA0-00'"),
+    ).toEqual({
+      level: 3,
+      source: 'app',
+    });
+    const again = await importWorkbook(t.db, await evaluation());
+    expect(again.counts['Certificaciones nuevas']).toBe(0);
+    expect(one(t.db, 'SELECT COUNT(*) AS n FROM certifications')).toEqual({ n: 3 });
+  });
+
   it('migra cursos y objetivos de la versión 1 y omite nóminas inválidas', () => {
     const data = {
       '7': {
@@ -147,7 +255,13 @@ describe('API', () => {
     const { agent, csrf } = await loginAs(t, 'consulta');
     const post = (path: string, body: object) =>
       agent.post(path).set('x-csrf-token', csrf).send(body);
-    await post('/api/matrix', {}).expect(200);
+    // "Usuario" solo busca y ve perfiles.
+    await post('/api/search', { q: '101' }).expect(200);
+    await agent.get('/api/people/101').expect(200);
+    await post('/api/matrix', {}).expect(403);
+    await post('/api/line', { line: 'Linea A0' }).expect(403);
+    await post('/api/certifications/query', {}).expect(403);
+    await agent.get('/api/filters').expect(403);
     await post('/api/certifications', {}).expect(403);
     await agent.put('/api/people/101').set('x-csrf-token', csrf).send({}).expect(403);
     await post('/api/admin/import', {}).expect(403);
@@ -158,7 +272,7 @@ describe('API', () => {
   });
 
   it('filtra la matriz y muestra solo las operaciones con datos', async () => {
-    const { agent, csrf } = await loginAs(t, 'consulta');
+    const { agent, csrf } = await loginAs(t, 'supervisor', 'rh');
     const matrix = async (body: object) =>
       (await agent.post('/api/matrix').set('x-csrf-token', csrf).send(body).expect(200)).body;
     const byName = await matrix({ employee: 'lopez pena' });
@@ -193,7 +307,7 @@ describe('API', () => {
     );
     expect(s.counts.Agregadas).toBe(4);
     expect(s.errorRows).toHaveLength(1);
-    const { agent, csrf } = await loginAs(t, 'consulta');
+    const { agent, csrf } = await loginAs(t, 'supervisor', 'rh');
     const post = async (path: string, body: object) =>
       (await agent.post(path).set('x-csrf-token', csrf).send(body).expect(200)).body;
     const summary = (body: object) => post('/api/certifications/summary', body);
@@ -260,7 +374,7 @@ describe('API', () => {
   });
 
   it('encuentra a la persona aunque la nómina lleve ceros a la izquierda', async () => {
-    const { agent, csrf } = await loginAs(t, 'consulta');
+    const { agent, csrf } = await loginAs(t, 'supervisor', 'rh');
     await agent.get('/api/people/0101').expect(200);
     const res = await agent
       .post('/api/matrix')
@@ -268,6 +382,33 @@ describe('API', () => {
       .send({ employee: '0101' })
       .expect(200);
     expect(res.body.total).toBe(1);
+  });
+
+  it('vista por línea: gente de la línea (aunque no tenga habilidades) y sus niveles', async () => {
+    const { agent, csrf } = await loginAs(t, 'supervisor', 'rh');
+    t.db.exec(
+      "UPDATE employees SET area = 'LINEA A0' WHERE id = '102'; DELETE FROM skills WHERE employee = '102'",
+    );
+    const res = await agent
+      .post('/api/line')
+      .set('x-csrf-token', csrf)
+      .send({ line: 'Linea A0' })
+      .expect(200);
+    expect(res.body.columns.map((c: { code: string }) => c.code)).toEqual([
+      'C-MOA0-00',
+      'C-MOA0-01',
+      'C-LDUR-00',
+    ]);
+    expect(
+      res.body.people.map((p: { id: string; inLine: boolean; levels: object }) => [
+        p.id,
+        p.inLine,
+        p.levels,
+      ]),
+    ).toEqual([
+      ['101', false, { 'C-MOA0-00': 2, 'C-LDUR-00': 3 }],
+      ['102', true, {}],
+    ]);
   });
 
   it('edita el perfil: lo quitado no regresa y lo que no cambió sigue al Excel', async () => {
