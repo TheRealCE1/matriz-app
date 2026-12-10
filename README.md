@@ -39,10 +39,12 @@ npm run import -- "data-source/MATRICES EN INTRANET CC.xlsm"
 npm run import -- "data-source/competencias/HR_PowerBI_Matriz de Competencias Indirectos.xlsx"
 # … igual con Directos, Auditor Interno de Procesos, Matriz de clientes y Plan Anual 2026
 npm run create-user -- --role admin       # pide usuario y contraseña temporal
-npm run dev                               # http://localhost:5174 (API en 3001)
+npm run dev                               # http://localhost:5174 (API en el PORT de backend/.env)
 ```
 
-Producción: `npm run build` y después `npm start` o `pm2 start ecosystem.config.cjs`. Un solo
+Producción: `npm run build` y después `npm start` o `pm2 start ecosystem.config.cjs`. Para abrirla
+en la red sin proxy (p. ej. `http://<IP>:3050`), pon `HOST=0.0.0.0`, `PORT=3050` y `COOKIE_SECURE=false`
+en `backend/.env`; ahí la cámara para leer QR no funciona porque el navegador la exige con HTTPS. Un solo
 proceso sirve la API y el frontend.
 
 Otros comandos: `npm run check` (lint, formato, tipos, pruebas y build) y `npm run backup`.

@@ -1,10 +1,12 @@
+import path from 'node:path';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import pkg from './package.json' with { type: 'json' };
 
 // En desarrollo Vite reenvía /api al servidor para trabajar en el mismo origen
 // (las cookies SameSite=Strict y la CSP funcionan igual que en producción).
-const server = 'http://127.0.0.1:3001';
+// El puerto sale de backend/.env, el mismo que usa el servidor.
+const server = `http://127.0.0.1:${loadEnv('', path.resolve(import.meta.dirname, '../backend'), '').PORT || 3001}`;
 
 export default defineConfig({
   plugins: [react()],
