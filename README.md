@@ -1,7 +1,12 @@
-# Matriz de Habilidades
+# Matrices
 
-Aplicación interna de ZF El Salto para consultar y registrar las habilidades y certificaciones del
-personal operativo. Usa la misma estructura que `certicadosRH` y `portalRH`.
+Aplicación interna de ZF El Salto con dos matrices, cada una en su propio apartado:
+
+- **Matriz de Habilidades**: habilidades y certificaciones del personal operativo.
+- **Matriz de Competencias**: cursos de RH (antes en el Power BI "CT-ESL-HR Matrix of Competences"):
+  Indirectos, Directos, Auditores internos, CSR y adicional, y Plan anual de capacitación.
+
+Usa la misma estructura que `certicadosRH` y `portalRH`.
 
 |          |                                                                       |
 | -------- | --------------------------------------------------------------------- |
@@ -31,6 +36,8 @@ npm install
 cp backend/.env.example backend/.env      # y ajusta los valores (en desarrollo ya existe uno)
 npm run import -- "data-source/Matriz de Habilidades Operativas.xlsx"
 npm run import -- "data-source/MATRICES EN INTRANET CC.xlsm"
+npm run import -- "data-source/competencias/HR_PowerBI_Matriz de Competencias Indirectos.xlsx"
+# … igual con Directos, Auditor Interno de Procesos, Matriz de clientes y Plan Anual 2026
 npm run create-user -- --role admin       # pide usuario y contraseña temporal
 npm run dev                               # http://localhost:5174 (API en 3001)
 ```

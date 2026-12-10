@@ -9,6 +9,7 @@ import {
   type ImportSummary,
   PERSON_FIELD_LABEL,
 } from '../../../../shared/schemas.ts';
+import { LevelPie } from '../../components/LevelPie.tsx';
 import { api, errorMessage } from '../../api/client.ts';
 import { SuccessNote } from '../../components/StateViews.tsx';
 import styles from './admin.module.css';
@@ -76,6 +77,16 @@ export function ImportPage() {
             calificación &quot;A&quot; con su nivel (1-4) se registra como certificación y actualiza
             la matriz; las &quot;R&quot; (re-entrenar) solo se listan y las &quot;--&quot; se
             omiten. Primero verás la vista previa.
+          </li>
+          <li>
+            <strong>Matriz de Competencias</strong> (carpeta ESL-HR-Training de RH):{' '}
+            <em>HR_PowerBI_Matriz de Competencias Indirectos</em>, <em>… Directos</em>,{' '}
+            <em>HR_PowerBI_Auditor Interno de Procesos</em> y <em>HR_PowerBI_Matriz de clientes</em>{' '}
+            (CSR). Cada uno reemplaza por completo los datos de su matriz.
+          </li>
+          <li>
+            <strong>HR_PowerBI_Plan Anual 2026.xlsx</strong>: hoja con CURSO, Clasificación, Fecha,
+            Planeado y Completado. Reemplaza el plan anual completo.
           </li>
           <li>
             Es seguro volver a subir un archivo: no duplica nada y conserva los niveles capturados
@@ -252,7 +263,13 @@ function EvaluationTable({ rows }: { rows: EvaluationRow[] }) {
                 {r.line} · {r.operation} <span className="hint">({r.code})</span>
               </td>
               <td className={styles.nowrap}>
-                {r.level ? `${levelPct(r.level)} ${LEVEL_NAME[r.level]}` : '—'}
+                {r.level ? (
+                  <>
+                    <LevelPie level={r.level} /> {levelPct(r.level)} {LEVEL_NAME[r.level]}
+                  </>
+                ) : (
+                  '—'
+                )}
               </td>
               <td className={styles.nowrap}>{r.date}</td>
               <td className="hint">{r.where}</td>

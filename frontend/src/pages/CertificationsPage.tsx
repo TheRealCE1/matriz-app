@@ -10,6 +10,7 @@ import {
   levelPct,
   LEVELS,
 } from '../../../shared/schemas.ts';
+import { LevelPie } from '../components/LevelPie.tsx';
 import { api, errorMessage } from '../api/client.ts';
 import { FilterBar, useFilters } from '../components/FilterBar.tsx';
 import { EmptyState, ErrorState, Spinner } from '../components/StateViews.tsx';
@@ -318,7 +319,7 @@ function Lines({
       <div className={styles.legend}>
         {LEVELS.map((l) => (
           <span key={l}>
-            <i className={levels[`l${l}`]} aria-hidden="true" /> {levelPct(l)} {LEVEL_NAME[l]}
+            <LevelPie level={l} /> {levelPct(l)} {LEVEL_NAME[l]}
           </span>
         ))}
       </div>
@@ -378,6 +379,7 @@ function Card({ c }: { c: CertificationItem }) {
             {c.name}
           </Link>
           <span className={`${levels.level} ${levels[`l${c.level}`]}`}>
+            <LevelPie level={c.level} />
             {levelPct(c.level)} · {LEVEL_NAME[c.level]}
           </span>
         </div>

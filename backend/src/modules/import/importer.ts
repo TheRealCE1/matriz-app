@@ -1,7 +1,18 @@
 import { normalizeText } from '../../../../shared/normalize.ts';
-import type { EvaluationRow, HeadcountChange, ImportSummary } from '../../../../shared/schemas.ts';
+import {
+  COMPETENCE_MATRICES,
+  type EvaluationRow,
+  type HeadcountChange,
+  type ImportSummary,
+} from '../../../../shared/schemas.ts';
 import { all, count, type Db, one, run, transaction } from '../../db/connection.ts';
 import { insertCertification } from '../certifications/service.ts';
+import {
+  findCompetenceSheet,
+  findPlanSheet,
+  parseCompetences,
+  parsePlan,
+} from '../competences/parser.ts';
 import { setPersonFields } from '../people/service.ts';
 import {
   type HeadcountPerson,
@@ -43,9 +54,15 @@ export async function importWorkbook(
   { by = 'sistema', apply = true }: { by?: string; apply?: boolean } = {},
 ): Promise<ImportSummary> {
   const wb = await openWorkbook(buf);
+  // Antes que la matriz general: el libro de indirectos también tiene una hoja "Matriz General".
+  const isIntranet = wb.worksheets.some((ws) => ws.name.startsWith('PG '));
+  const competences = isIntranet ? null : findCompetenceSheet(wb);
+  if (competences) return importCompetences(db, parseCompetences(wb, competences));
+  const plan = isIntranet ? null : findPlanSheet(wb);
+  if (plan) return importPlan(db, parsePlan(plan));
   const general = wb.getWorksheet('Matriz General');
   if (general) return importGeneral(db, parseGeneral(general), by);
-  if (wb.worksheets.some((ws) => ws.name.startsWith('PG '))) {
+  if (isIntranet) {
     return importIntranet(db, parseIntranet(wb));
   }
   const evaluations = parseEvaluations(wb);
@@ -428,6 +445,79 @@ function importEvaluations(
       pending: !apply,
       evaluations,
     };
+  });
+}
+
+/** Matriz de competencias: reemplaza todas las filas de ese libro (indirectos, directos…). */
+function importCompetences(db: Db, data: ReturnType<typeof parseCompetences>) {
+  return transaction(db, () => {
+    run(db, 'DELETE FROM competences WHERE matrix = ?', data.kind);
+    const insert = db.prepare(
+      `INSERT INTO competences
+         (matrix, employee, name, name_norm, position, area, responsible, course, type, qem,
+          client, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+    );
+    for (const r of data.rows) {
+      insert.run(
+        data.kind,
+        r.employee,
+        r.name,
+        normalizeText(r.name),
+        r.position,
+        r.area,
+        r.responsible,
+        r.course,
+        r.type,
+        r.qem,
+        r.client,
+        r.status,
+      );
+    }
+    const n = (status: 'C' | 'P') => data.rows.filter((r) => r.status === status).length;
+    return summary(
+      'Matriz de competencias',
+      {
+        [`Personas en ${COMPETENCE_MATRICES[data.kind]} (hoja "${data.sheet}")`]: new Set(
+          data.rows.map((r) => r.employee),
+        ).size,
+        Cursos: data.courses,
+        Completados: n('C'),
+        Pendientes: n('P'),
+      },
+      data.errors,
+    );
+  });
+}
+
+/** Plan anual de capacitación: reemplaza el plan completo. */
+function importPlan(db: Db, data: ReturnType<typeof parsePlan>) {
+  return transaction(db, () => {
+    run(db, 'DELETE FROM training_plan');
+    const insert = db.prepare(
+      `INSERT INTO training_plan
+         (course, classification, date, planned, completed, responsible, instructor)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    );
+    for (const r of data.rows) {
+      insert.run(
+        r.course,
+        r.classification,
+        r.date,
+        r.planned,
+        r.completed,
+        r.responsible,
+        r.instructor,
+      );
+    }
+    return summary(
+      'Plan anual de capacitación',
+      {
+        [`Cursos programados (hoja "${data.sheet}")`]: data.rows.length,
+        'Con asistencia registrada': data.rows.filter((r) => r.completed !== null).length,
+      },
+      data.errors,
+    );
   });
 }
 

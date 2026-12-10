@@ -55,10 +55,10 @@ export function LoginPage() {
           </span>
           <div>
             <h1 id="login-title" className={styles.loginTitle}>
-              Matriz de Habilidades
+              Matrices
             </h1>
             <p className={styles.loginSub}>
-              Habilidades y certificaciones operativas · ZF El Salto
+              Matriz de Habilidades y Matriz de Competencias · ZF El Salto
             </p>
           </div>
           {error && (

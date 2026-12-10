@@ -1,7 +1,13 @@
 import {
   Award,
+  Briefcase,
+  CalendarDays,
+  ClipboardCheck,
   Factory,
   Grid3x3,
+  GraduationCap,
+  Handshake,
+  HardHat,
   KeyRound,
   LogOut,
   Search,
@@ -15,9 +21,12 @@ import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { ROLE_LABEL, type Role, STAFF } from '../../../shared/schemas.ts';
 import { useAuth } from '../hooks/useAuth.tsx';
 import styles from '../pages/admin/admin.module.css';
+import { Asistente } from './Asistente.tsx';
 import { Header } from './Header.tsx';
 import { Spinner } from './StateViews.tsx';
 import { useToast } from './Toast.tsx';
+
+type Section = 'habilidades' | 'competencias';
 
 interface Tab {
   to: string;
@@ -25,13 +34,72 @@ interface Tab {
   Icon: LucideIcon;
   /** Roles que ven la pestaña; sin lista, todos. */
   roles?: Role[];
+  /** Matriz a la que pertenece; sin sección, aparece en las dos. */
+  section?: Section;
 }
 
+const SECTIONS: { id: Section; to: string; label: string; Icon: LucideIcon }[] = [
+  { id: 'habilidades', to: '/', label: 'Matriz de Habilidades', Icon: Grid3x3 },
+  {
+    id: 'competencias',
+    to: '/competencias/indirectos',
+    label: 'Matriz de Competencias',
+    Icon: GraduationCap,
+  },
+];
+
 const TABS: Tab[] = [
-  { to: '/', label: 'Matriz', Icon: Grid3x3, roles: STAFF },
-  { to: '/lineas', label: 'Vista por línea', Icon: Factory, roles: STAFF },
-  { to: '/certificaciones', label: 'Certificaciones', Icon: Award, roles: STAFF },
-  { to: '/personas', label: 'Buscar personas', Icon: Search },
+  { to: '/', label: 'Matriz', Icon: Grid3x3, roles: STAFF, section: 'habilidades' },
+  {
+    to: '/lineas',
+    label: 'Vista por línea',
+    Icon: Factory,
+    roles: STAFF,
+    section: 'habilidades',
+  },
+  {
+    to: '/certificaciones',
+    label: 'Certificaciones',
+    Icon: Award,
+    roles: STAFF,
+    section: 'habilidades',
+  },
+  { to: '/personas', label: 'Buscar personas', Icon: Search, section: 'habilidades' },
+  {
+    to: '/competencias/indirectos',
+    label: 'Indirectos',
+    Icon: Briefcase,
+    roles: STAFF,
+    section: 'competencias',
+  },
+  {
+    to: '/competencias/directos',
+    label: 'Directos',
+    Icon: HardHat,
+    roles: STAFF,
+    section: 'competencias',
+  },
+  {
+    to: '/competencias/auditores',
+    label: 'Auditores internos',
+    Icon: ClipboardCheck,
+    roles: STAFF,
+    section: 'competencias',
+  },
+  {
+    to: '/competencias/csr',
+    label: 'CSR y adicional',
+    Icon: Handshake,
+    roles: STAFF,
+    section: 'competencias',
+  },
+  {
+    to: '/competencias/plan',
+    label: 'Plan anual',
+    Icon: CalendarDays,
+    roles: STAFF,
+    section: 'competencias',
+  },
   { to: '/admin/importar', label: 'Importar datos', Icon: Upload, roles: STAFF },
   { to: '/admin/bitacora', label: 'Bitácora', Icon: ScrollText, roles: ['admin'] },
   { to: '/admin/usuarios', label: 'Usuarios', Icon: Users, roles: ['admin'] },
@@ -57,6 +125,10 @@ export function Layout() {
   if (user.mustChangePassword && location.pathname !== '/password') {
     return <Navigate to="/password" replace />;
   }
+  const section: Section = location.pathname.startsWith('/competencias')
+    ? 'competencias'
+    : 'habilidades';
+  const staff = STAFF.includes(user.role);
 
   const signOut = async () => {
     await logout();
@@ -87,28 +159,44 @@ export function Layout() {
       />
       {!user.mustChangePassword && (
         <div className={styles.tabsBar}>
+          {staff && (
+            <nav className={styles.sections} aria-label="Matrices">
+              {SECTIONS.map(({ id, to, label, Icon }) => (
+                <Link
+                  key={id}
+                  to={to}
+                  className={styles.sectionLink}
+                  aria-current={section === id ? 'page' : undefined}
+                >
+                  <Icon size={17} aria-hidden="true" /> {label}
+                </Link>
+              ))}
+            </nav>
+          )}
           <nav className={styles.tabs} aria-label="Secciones">
-            {TABS.filter((t) => !t.roles || t.roles.includes(user.role)).map(
-              ({ to, label, Icon }) => {
-                const active = isActive(to, location.pathname);
-                return (
-                  <Link
-                    key={to}
-                    to={to}
-                    className={`${styles.tab} ${active ? styles.tabActive : ''}`}
-                    aria-current={active ? 'page' : undefined}
-                  >
-                    <Icon size={16} aria-hidden="true" /> {label}
-                  </Link>
-                );
-              },
-            )}
+            {TABS.filter(
+              (t) =>
+                (!t.roles || t.roles.includes(user.role)) && (!t.section || t.section === section),
+            ).map(({ to, label, Icon }) => {
+              const active = isActive(to, location.pathname);
+              return (
+                <Link
+                  key={to}
+                  to={to}
+                  className={`${styles.tab} ${active ? styles.tabActive : ''}`}
+                  aria-current={active ? 'page' : undefined}
+                >
+                  <Icon size={16} aria-hidden="true" /> {label}
+                </Link>
+              );
+            })}
           </nav>
         </div>
       )}
       <main id="contenido" className={styles.main} tabIndex={-1}>
         <Outlet />
       </main>
+      <Asistente staff={staff} />
     </>
   );
 }

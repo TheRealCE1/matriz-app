@@ -48,6 +48,37 @@
   box-shadow: var(--neu-inset);
 }
 
+/* Selector de matriz (Habilidades / Competencias) arriba de sus pestañas. */
+.sections {
+  display: flex;
+  gap: 8px;
+  max-width: 1200px;
+  margin: 0 auto 10px;
+  overflow-x: auto;
+}
+.sectionLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  background: var(--c-bg);
+  box-shadow: var(--neu-raised-sm);
+  color: var(--c-muted);
+  font-weight: 800;
+  font-size: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.sectionLink:hover {
+  color: var(--c-text);
+}
+.sectionLink[aria-current='page'] {
+  background: var(--gradient);
+  box-shadow: none;
+  color: #fff;
+}
+
 .tab {
   display: inline-flex;
   align-items: center;

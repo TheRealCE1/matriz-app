@@ -8,6 +8,7 @@ import type { Db } from './db/connection.ts';
 import { auditRoutes } from './modules/audit/routes.ts';
 import { authRoutes } from './modules/auth/routes.ts';
 import { certificationRoutes } from './modules/certifications/routes.ts';
+import { competenceRoutes } from './modules/competences/routes.ts';
 import { importRoutes } from './modules/import/routes.ts';
 import { matrixRoutes } from './modules/matrix/routes.ts';
 import { peopleRoutes } from './modules/people/routes.ts';
@@ -66,6 +67,7 @@ export async function buildApp(config: Config, db: Db) {
   await app.register(peopleRoutes, { prefix: `${base}/api` });
   await app.register(matrixRoutes, { prefix: `${base}/api` });
   await app.register(certificationRoutes, { prefix: `${base}/api/certifications` });
+  await app.register(competenceRoutes, { prefix: `${base}/api/competences` });
   await app.register(importRoutes, { prefix: `${base}/api/admin/import` });
   await app.register(auditRoutes, { prefix: `${base}/api/admin/audit` });
   await app.register(userRoutes, { prefix: `${base}/api/admin/users` });

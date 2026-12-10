@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { createBrowserRouter, Outlet } from 'react-router';
+import { createBrowserRouter, Navigate, Outlet } from 'react-router';
 import { type Role, STAFF } from '../../shared/schemas.ts';
 import { Layout, RequireRole } from './components/Layout.tsx';
 import { EmptyState } from './components/StateViews.tsx';
@@ -11,6 +11,7 @@ import { LoginPage } from './pages/admin/LoginPage.tsx';
 import { UsersPage } from './pages/admin/UsersPage.tsx';
 import { LinesPage } from './pages/LinesPage.tsx';
 import { CertificationsPage } from './pages/CertificationsPage.tsx';
+import { CompetencesPage, PlanPage } from './pages/CompetencesPage.tsx';
 import { MatrixPage } from './pages/MatrixPage.tsx';
 import { NewCertificationPage } from './pages/NewCertificationPage.tsx';
 import { PersonPage } from './pages/PersonPage.tsx';
@@ -41,6 +42,12 @@ export const router = createBrowserRouter(
               path: 'certificaciones/nueva',
               element: only(STAFF, <NewCertificationPage />),
             },
+            {
+              path: 'competencias',
+              element: <Navigate to="/competencias/indirectos" replace />,
+            },
+            { path: 'competencias/plan', element: only(STAFF, <PlanPage />) },
+            { path: 'competencias/:matrix', element: only(STAFF, <CompetencesPage />) },
             { path: 'personas', element: <SearchPage /> },
             { path: 'personas/:id', element: <PersonPage /> },
             { path: 'password', element: <ChangePasswordPage /> },

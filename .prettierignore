@@ -5,3 +5,4 @@ backend/data
 data-source
 package-lock.json
 .venv
+frontend/public/vendor

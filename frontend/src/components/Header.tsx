@@ -6,7 +6,7 @@ import styles from './Header.module.css';
 export function Header({ actions }: { actions?: ReactNode }) {
   return (
     <header className={styles.header}>
-      <Link to="/" className={styles.brand} aria-label="Matriz de Habilidades, ir al inicio">
+      <Link to="/" className={styles.brand} aria-label="Matrices, ir al inicio">
         <span className={styles.zf}>
           {/* Ruta relativa: se resuelve contra <base href> (BASE_PATH). */}
           <img src="zf-logo.svg" alt="" width={34} height={34} />
@@ -14,7 +14,7 @@ export function Header({ actions }: { actions?: ReactNode }) {
         <span className={styles.divider} aria-hidden="true" />
         <span className={styles.names}>
           <span className={styles.title}>
-            Matriz de <span className={styles.rh}>Habilidades</span>
+            <span className={styles.rh}>Matrices</span>
           </span>
           <span className={styles.subtitle}>Smart Factory · ZF El Salto</span>
         </span>

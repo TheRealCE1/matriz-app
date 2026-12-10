@@ -5,14 +5,16 @@
     <!-- El servidor reemplaza este href por BASE_PATH (p. ej. /matriz/). -->
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Matriz de Habilidades y certificaciones · ZF El Salto" />
+    <meta name="description" content="Matrices de habilidades y competencias · ZF El Salto" />
     <meta name="referrer" content="no-referrer" />
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <title>Matriz de Habilidades</title>
+    <title>Matrices</title>
   </head>
   <body>
     <div id="root"></div>
+    <!-- Robot de preguntas frecuentes (window.FaqBot). Ruta relativa: respeta <base href>. -->
+    <script src="vendor/faq-bot.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

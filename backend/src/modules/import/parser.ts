@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 import { normalizeText } from '../../../../shared/normalize.ts';
 import {
   type Category,
@@ -60,13 +61,41 @@ export async function openWorkbook(buf: Buffer) {
   try {
     await wb.xlsx.load(buf as unknown as ArrayBuffer);
   } catch {
-    throw invalidFile('El archivo no es un Excel (.xlsx o .xlsm) válido');
+    // exceljs falla con algunas tablas de Excel ("filterButton"); sin ellas las celdas se leen igual.
+    try {
+      const retry = new ExcelJS.Workbook();
+      await retry.xlsx.load((await withoutTables(buf)) as unknown as ArrayBuffer);
+      return retry;
+    } catch {
+      throw invalidFile('El archivo no es un Excel (.xlsx o .xlsm) válido');
+    }
   }
   return wb;
 }
 
+/** Copia del libro sin las definiciones de tabla (xl/tables y sus referencias). */
+async function withoutTables(buf: Buffer) {
+  const zip = await JSZip.loadAsync(buf);
+  for (const [name, file] of Object.entries(zip.files)) {
+    if (name.startsWith('xl/tables/')) zip.remove(name);
+    else if (/^xl\/worksheets\/_rels\/.+\.rels$/.test(name)) {
+      const xml = await file.async('string');
+      zip.file(name, xml.replace(/<Relationship [^>]*relationships\/table"[^>]*\/>/g, ''));
+    } else if (/^xl\/worksheets\/[^/]+\.xml$/.test(name)) {
+      const xml = await file.async('string');
+      zip.file(name, xml.replace(/<tableParts[^>]*\/>|<tableParts[\s\S]*?<\/tableParts>/g, ''));
+    }
+  }
+  const types = zip.file('[Content_Types].xml');
+  if (types) {
+    const xml = await types.async('string');
+    zip.file('[Content_Types].xml', xml.replace(/<Override [^>]*\/xl\/tables\/[^>]*\/>/g, ''));
+  }
+  return zip.generateAsync({ type: 'nodebuffer' });
+}
+
 /** Valor "plano" de una celda de exceljs (fórmulas, texto enriquecido, hipervínculos). */
-function plain(v: ExcelJS.CellValue): unknown {
+export function plain(v: ExcelJS.CellValue): unknown {
   if (v === null || v === undefined || v instanceof Date || typeof v !== 'object') return v;
   if ('result' in v) return plain(v.result as ExcelJS.CellValue);
   if ('richText' in v) return v.richText.map((t) => t.text).join('');
@@ -75,7 +104,7 @@ function plain(v: ExcelJS.CellValue): unknown {
 }
 
 /** Celda como texto de una línea. Las combinadas solo valen en su primera celda. */
-function text(ws: ExcelJS.Worksheet, row: number, col: number): string {
+export function text(ws: ExcelJS.Worksheet, row: number, col: number): string {
   const cell = ws.getRow(row).getCell(col);
   if (cell.isMerged && cell.master !== cell) return '';
   const v = plain(cell.value);
@@ -121,7 +150,8 @@ export function parseDate(v: unknown): string | null {
   return !Number.isNaN(check.getTime()) && check.toISOString().startsWith(out) ? out : null;
 }
 
-const employeeId = (s: string) => (/^\d{1,8}$/.test(s) && Number(s) > 0 ? String(Number(s)) : null);
+export const employeeId = (s: string) =>
+  /^\d{1,8}$/.test(s) && Number(s) > 0 ? String(Number(s)) : null;
 
 /** Nivel 1-4; null = vacío o 0; undefined = valor inválido. */
 function skillLevel(v: unknown): number | null | undefined {

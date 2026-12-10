@@ -156,7 +156,7 @@ describe('importación', () => {
     expect(
       all(
         t.db,
-        "SELECT field, old_value, new_value, username FROM employee_history WHERE employee = '101'",
+        "SELECT field, old_value, new_value, username FROM employee_history WHERE employee = '101' ORDER BY id",
       ),
     ).toEqual([
       { field: 'area', old_value: 'A0', new_value: 'LINEA A3', username: 'ana' },
@@ -435,5 +435,154 @@ describe('API', () => {
     ]);
     const log = all<{ detail_json: string | null }>(t.db, 'SELECT detail_json FROM audit_log');
     expect(JSON.stringify(log)).not.toContain('PEÑA');
+  });
+});
+
+/** Matriz de competencias ficticia: misma disposición que los libros de RH (título, grupo, encabezado). */
+function competencesBook(title: string, a1 = 'C') {
+  const wb = new ExcelJS.Workbook();
+  // Se llama como la hoja de la matriz operativa: debe reconocerse como competencias.
+  const ws = wb.addWorksheet('Matriz General');
+  ws.addRow([]);
+  ws.addRow(['', '', title]);
+  ws.addRow(['', '', '', '', '', '', '', 'COMPETENCIAS BÁSICAS', '', 'COMPETENCIAS ESPECÍFICAS']);
+  ws.mergeCells('H3:I3');
+  ws.addRow([
+    'NÓMINA',
+    'GLOBAL ID',
+    'NOMBRE',
+    'PUESTO',
+    'ÁREA',
+    'FECHA DE INGRESO',
+    'RESPONSABLE DE ÁREA',
+    '5s',
+    'Historia ZF',
+    'TWI',
+  ]);
+  ws.addRow([201, 1, 'SOLIS MUÑOZ, ANA', 'Ingeniera', 'Quality', '', 'Marcelo', a1, 'P', 'N/A']);
+  // Área vacía (BUSCARV sin resultado): se toma de la hoja de headcount.
+  ws.addRow([202, 2, 'LARA PAZ, LUIS', 'Técnico', null, '', null, 'C', 'x', 'p']);
+  const tipos = wb.addWorksheet('Tipo de cursos');
+  tipos.addRow(['Curso', 'Tipo', 'ZF QEM – 5P']);
+  tipos.addRow(['5s', 'Basicos', 'People']);
+  const hc = wb.addWorksheet('HC');
+  hc.addRow(['cve_empleado', 'Nombre', 'AreaEsp', 'Responsable Dirección']);
+  hc.addRow([202, 'LARA PAZ, LUIS', 'Maintenance', 'Saul Rojas']);
+  return save(wb);
+}
+
+function planBook() {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Plan Anual 2026');
+  ws.addRow(['PLAN DE CAPACITACION ANUAL']);
+  ws.addRow(['CURSO', 'Clasificación', 'Fecha', 'Planeado', 'Completado', 'Instructor']);
+  ws.addRow(['TWI', 'Indirecto', new Date('2026-01-31T00:00:00Z'), 10, 9, 'Ana']);
+  ws.addRow(['5s', 'Sindicalizado', new Date('2026-01-15T00:00:00Z'), 10, 7, 'Luis']);
+  ws.addRow(['ISO', 'Indirecto', new Date('2026-02-10T00:00:00Z'), 4, null, '']);
+  ws.addRow(['Sin fecha', 'Indirecto', 'pronto', 4, null, '']);
+  return save(wb);
+}
+
+describe('matriz de competencias', () => {
+  it('importa C y P (no N/A), tipo por catálogo o grupo, área del headcount y reemplaza al reimportar', async () => {
+    const s = await importWorkbook(
+      t.db,
+      await competencesBook('MATRIZ DE COMPETENCIAS INDIRECTOS'),
+    );
+    expect(s.kind).toBe('Matriz de competencias');
+    expect(s.errorRows).toEqual([
+      expect.objectContaining({
+        where: 'Matriz General!I6',
+        message: expect.stringContaining('"X"'),
+      }),
+    ]);
+    expect(
+      all(
+        t.db,
+        'SELECT employee, area, responsible, course, type, qem, status FROM competences ORDER BY 1, 4',
+      ),
+    ).toEqual([
+      {
+        employee: '201',
+        area: 'Quality',
+        responsible: 'Marcelo',
+        course: '5s',
+        type: 'Basicos',
+        qem: 'People',
+        status: 'C',
+      },
+      {
+        employee: '201',
+        area: 'Quality',
+        responsible: 'Marcelo',
+        course: 'Historia ZF',
+        type: 'Basicos',
+        qem: '',
+        status: 'P',
+      },
+      {
+        employee: '202',
+        area: 'Maintenance',
+        responsible: 'Saul Rojas',
+        course: '5s',
+        type: 'Basicos',
+        qem: 'People',
+        status: 'C',
+      },
+      {
+        employee: '202',
+        area: 'Maintenance',
+        responsible: 'Saul Rojas',
+        course: 'TWI',
+        type: 'Especificos',
+        qem: '',
+        status: 'P',
+      },
+    ]);
+    await importWorkbook(t.db, await competencesBook('MATRIZ DE COMPETENCIAS INDIRECTOS', 'N/A'));
+    await importWorkbook(t.db, await competencesBook('MATRIZ DE COMPETENCIAS - DIRECTOS'));
+    expect(
+      all(t.db, 'SELECT matrix, COUNT(*) AS n FROM competences GROUP BY 1 ORDER BY 1'),
+    ).toEqual([
+      { matrix: 'directos', n: 4 },
+      { matrix: 'indirectos', n: 3 },
+    ]);
+    // La matriz operativa no se tocó.
+    expect(one(t.db, 'SELECT COUNT(*) AS n FROM operations')).toEqual({ n: 0 });
+  });
+
+  it('API: filtra, resume por área y calcula el plan anual; solo RH y Smart Factory', async () => {
+    await importWorkbook(t.db, await competencesBook('MATRIZ DE COMPETENCIAS INDIRECTOS'));
+    const p = await importWorkbook(t.db, await planBook());
+    expect(p.kind).toBe('Plan anual de capacitación');
+    expect(p.errors).toBe(1);
+
+    const rh = await loginAs(t, 'supervisor', 'rh');
+    const post = (path: string, body: object) =>
+      rh.agent.post(path).set('x-csrf-token', rh.csrf).send(body).expect(200);
+    const all4 = (await post('/api/competences', { matrix: 'indirectos' })).body;
+    expect([all4.completed, all4.pending, all4.total]).toEqual([2, 2, 4]);
+    expect(all4.byArea).toEqual([
+      { area: 'Maintenance', completed: 1, pending: 1 },
+      { area: 'Quality', completed: 1, pending: 1 },
+    ]);
+    const ana = (
+      await post('/api/competences', { matrix: 'indirectos', employee: 'munoz', status: 'P' })
+    ).body;
+    expect(ana.rows.map((r: { course: string }) => r.course)).toEqual(['Historia ZF']);
+    expect((await post('/api/competences', { matrix: 'directos' })).body.total).toBe(0);
+
+    const plan = (await post('/api/competences/plan', {})).body;
+    expect(plan.rows).toHaveLength(3);
+    expect(plan.byMonth).toEqual([{ month: '2026-01', average: 0.8 }]);
+    expect(plan.average).toBeCloseTo(0.8);
+    expect((await post('/api/competences/plan', { month: '02' })).body.average).toBeNull();
+
+    const user = await loginAs(t, 'consulta');
+    await user.agent
+      .post('/api/competences')
+      .set('x-csrf-token', user.csrf)
+      .send({ matrix: 'indirectos' })
+      .expect(403);
   });
 });

@@ -13,6 +13,7 @@ import {
   type PersonBody,
   type PersonRecord,
 } from '../../../shared/schemas.ts';
+import { LevelPie } from '../components/LevelPie.tsx';
 import { api, ApiError, errorMessage } from '../api/client.ts';
 import { OperationPicker } from '../components/OperationPicker.tsx';
 import { EmptyState, ErrorState, Spinner } from '../components/StateViews.tsx';
@@ -136,6 +137,7 @@ function Details({ person: p }: { person: PersonRecord }) {
                       <div key={s.code} className={styles.row}>
                         <span>{s.name}</span>
                         <span className={`${styles.level} ${styles[`l${s.level}`]}`}>
+                          <LevelPie level={s.level} />
                           {levelPct(s.level)} · {LEVEL_NAME[s.level]}
                         </span>
                       </div>

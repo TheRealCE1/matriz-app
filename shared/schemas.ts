@@ -205,7 +205,9 @@ export interface ImportSummary {
     | 'Matrices en intranet'
     | 'Historial de certificaciones'
     | 'Headcount'
-    | 'Evaluación de operadores';
+    | 'Evaluación de operadores'
+    | 'Matriz de competencias'
+    | 'Plan anual de capacitación';
   /** Headcount y evaluaciones: true = solo vista previa, nada se guardó todavía. */
   pending?: boolean;
   /** Evaluación de operadores: cada renglón evaluado y qué se hace con él. */
@@ -333,4 +335,89 @@ export interface SessionUser {
   username: string;
   role: Role;
   mustChangePassword: boolean;
+}
+
+// ── Matriz de Competencias ──────────────────────────────────────────────────────────────────
+
+/** Libros de la matriz de competencias, en el orden de las pestañas. */
+export const COMPETENCE_MATRICES = {
+  indirectos: 'Indirectos',
+  directos: 'Directos',
+  auditores: 'Auditores internos',
+  csr: 'CSR y adicional',
+} as const;
+export type CompetenceMatrix = keyof typeof COMPETENCE_MATRICES;
+/** C = completado, P = programado (pendiente). N/A no se guarda. */
+export const COMPETENCE_STATUS = { C: 'Completado', P: 'Pendiente' } as const;
+
+export const competenceBody = z
+  .object({
+    matrix: z.enum(Object.keys(COMPETENCE_MATRICES) as [CompetenceMatrix, ...CompetenceMatrix[]]),
+    /** Nómina (o su inicio) o palabras del nombre. */
+    employee: optional(100),
+    area: optional(200),
+    responsible: optional(200),
+    type: optional(100),
+    course: optional(500),
+    client: optional(100),
+    status: z.enum(['', 'C', 'P']).default(''),
+    ...paging,
+  })
+  .strict();
+
+export interface CompetenceRow {
+  employee: string;
+  name: string;
+  position: string;
+  area: string;
+  responsible: string;
+  course: string;
+  type: string;
+  qem: string;
+  client: string;
+  status: 'C' | 'P';
+}
+
+export interface CompetenceResult {
+  /** Valores de cada filtro dentro de la matriz elegida. */
+  options: Record<'areas' | 'responsibles' | 'types' | 'courses' | 'clients', string[]>;
+  completed: number;
+  pending: number;
+  /** Avance por área, de menor a mayor porcentaje completado (como en Power BI). */
+  byArea: { area: string; completed: number; pending: number }[];
+  rows: CompetenceRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export const planBody = z
+  .object({
+    course: optional(500),
+    classification: optional(100),
+    /** 'AAAA' */
+    year: z.union([z.literal(''), z.string().regex(/^\d{4}$/)]).default(''),
+    /** '01'…'12' */
+    month: z.union([z.literal(''), z.string().regex(/^(0[1-9]|1[0-2])$/)]).default(''),
+  })
+  .strict();
+
+export interface PlanRow {
+  id: number;
+  course: string;
+  classification: string;
+  date: string;
+  planned: number;
+  completed: number | null;
+  responsible: string;
+  instructor: string;
+}
+
+export interface PlanResult {
+  options: { courses: string[]; classifications: string[]; years: string[] };
+  /** Promedio del % de cumplimiento de los cursos ya registrados; null si no hay ninguno. */
+  average: number | null;
+  /** 'AAAA-MM' → promedio del % de ese mes. */
+  byMonth: { month: string; average: number }[];
+  rows: PlanRow[];
 }

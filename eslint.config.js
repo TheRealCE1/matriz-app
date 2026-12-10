@@ -12,6 +12,8 @@ export default tseslint.config(
       '**/dist/**',
       '**/node_modules/**',
       '**/coverage/**',
+      // Robot de ayuda copiado tal cual de la skill zf-faq-bot (three.js incluido).
+      'frontend/public/vendor/**',
       'backend/data/**',
       'data-source/**',
     ],

@@ -9,6 +9,7 @@ import {
   type MatrixResult,
   type Operation,
 } from '../../../shared/schemas.ts';
+import { LevelPie } from '../components/LevelPie.tsx';
 import { api, errorMessage } from '../api/client.ts';
 import { FilterBar, useFilters } from '../components/FilterBar.tsx';
 import { EmptyState, ErrorState, Spinner } from '../components/StateViews.tsx';
@@ -122,7 +123,7 @@ export function MatrixPage() {
           <div className={cert.legend} style={{ marginBottom: 14 }}>
             {LEVELS.map((l) => (
               <span key={l}>
-                <i className={styles[`l${l}`]} aria-hidden="true" /> {levelPct(l)} {LEVEL_NAME[l]}
+                <LevelPie level={l} /> {levelPct(l)} {LEVEL_NAME[l]}
               </span>
             ))}
           </div>
@@ -224,7 +225,8 @@ function PersonCard({
                     <li key={s.code}>
                       <span>{s.name}</span>
                       <span className={`${styles.level} ${styles[`l${s.level}`]}`}>
-                        {levelPct(s.level)}
+                        <LevelPie level={s.level} />
+                        {levelPct(s.level)} · {LEVEL_NAME[s.level]}
                       </span>
                     </li>
                   ))}
