@@ -30,13 +30,20 @@ module.exports = {
       time: true,
       out_file: path.join(__dirname, 'logs', 'matriz.out.log'),
       error_file: path.join(__dirname, 'logs', 'matriz.err.log'),
+      // Servidor eslv00010 por HTTP directo (http://10.239.16.85:3013): tienen prioridad sobre backend/.env.
       env: {
         NODE_ENV: 'production',
+        HOST: '10.239.16.85',
+        PORT: '3013',
+        COOKIE_SECURE: 'false',
         // Descomenta si se usa una CA corporativa para algo que la requiera:
         // NODE_EXTRA_CA_CERTS: '/etc/ssl/certs/ca-corporativa.pem',
       },
       env_staging: {
         NODE_ENV: 'production',
+        HOST: '10.239.16.85',
+        PORT: '3013',
+        COOKIE_SECURE: 'false',
         LOG_LEVEL: 'debug',
       },
     },

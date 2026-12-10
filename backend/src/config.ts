@@ -28,8 +28,9 @@ const EnvSchema = z.object({
     .transform((v): boolean | string => (v === 'true' ? true : v === 'false' ? false : v)),
   COOKIE_SECURE: bool,
 
-  HOST: z.string().default('127.0.0.1'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  // Servidor de producción eslv00010. Solo arranca en la máquina que tiene esa IP; en otra, HOST=0.0.0.0.
+  HOST: z.string().default('10.239.16.85'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3013),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   DATA_DIR: z.string().default(path.resolve(import.meta.dirname, '../data')),
   BACKUP_DIR: z.string().optional(),

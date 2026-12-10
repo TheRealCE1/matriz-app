@@ -5,8 +5,11 @@ import pkg from './package.json' with { type: 'json' };
 
 // En desarrollo Vite reenvía /api al servidor para trabajar en el mismo origen
 // (las cookies SameSite=Strict y la CSP funcionan igual que en producción).
-// El puerto sale de backend/.env, el mismo que usa el servidor.
-const server = `http://127.0.0.1:${loadEnv('', path.resolve(import.meta.dirname, '../backend'), '').PORT || 3001}`;
+// IP y puerto salen de backend/.env, los mismos que usa el servidor (10.239.16.85:3013 por defecto).
+// A 0.0.0.0 no se puede conectar en Windows: significa "esta PC", así que se usa 127.0.0.1.
+const env = loadEnv('', path.resolve(import.meta.dirname, '../backend'), '');
+const host = env.HOST === '0.0.0.0' ? '127.0.0.1' : env.HOST || '10.239.16.85';
+const server = `http://${host}:${env.PORT || 3013}`;
 
 export default defineConfig({
   plugins: [react()],

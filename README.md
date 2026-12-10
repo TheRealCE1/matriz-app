@@ -42,9 +42,10 @@ npm run create-user -- --role admin       # pide usuario y contraseña temporal
 npm run dev                               # http://localhost:5174 (API en el PORT de backend/.env)
 ```
 
-Producción: `npm run build` y después `npm start` o `pm2 start ecosystem.config.cjs`. Para abrirla
-en la red sin proxy (p. ej. `http://<IP>:3050`), pon `HOST=0.0.0.0`, `PORT=3050` y `COOKIE_SECURE=false`
-en `backend/.env`; ahí la cámara para leer QR no funciona porque el navegador la exige con HTTPS. Un solo
+Producción: `npm run build` y después `npm start` o `pm2 start ecosystem.config.cjs`. En el servidor
+eslv00010 queda en **http://10.239.16.85:3013**: `ecosystem.config.cjs` fija `HOST`, `PORT` y
+`COOKIE_SECURE=false` (tienen prioridad sobre `backend/.env`). En otra PC pon `HOST=0.0.0.0` en su `.env`;
+ahí la cámara para leer QR no funciona porque el navegador la exige con HTTPS. Un solo
 proceso sirve la API y el frontend.
 
 Otros comandos: `npm run check` (lint, formato, tipos, pruebas y build) y `npm run backup`.
