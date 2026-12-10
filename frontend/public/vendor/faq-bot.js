@@ -1,4 +1,4 @@
-/* FaqBot: asistente robot 3D de preguntas frecuentes, con el estilo zf-neu-glass (neumorphism + vidrio, paleta ZF).
+/* FaqBot: OTTO (Optimizador Tecnológico de Tus Operaciones), asistente robot 3D de preguntas frecuentes, con el estilo zf-neu-glass (neumorphism + vidrio, paleta ZF).
    Uso: <script src="/vendor/faq-bot.js"></script>  y luego  FaqBot.init({ faqs: [{ q, a, link? }], ... })
    Sin dependencias de build. Usa three.js r128 desde THREE_URL (copia local: el servidor puede no tener internet).
    Todo vive en un Shadow DOM: los estilos de la página no lo tocan y él no toca la página. */
@@ -7,11 +7,14 @@
 
   var THREE_URL = '/vendor/three.r128.min.js';
 
+  // Guiño a Spider-Man 2 (Otto Octavius): va al final en todas las apps, para todos los usuarios.
+  var OTTO_FAQ = { q: '¡Apágalo, Otto! ¡Apágalo!', a: '¡Se estabilizará, está bajo control!' };
+
   var DEFAULTS = {
     faqs: [],
-    name: 'Asistente',
+    name: 'OTTO',
     subtitle: 'En línea · Preguntas frecuentes',
-    greeting: '¡Hola! Soy tu asistente. ¿En qué te ayudo?',
+    greeting: '¡Hola! Soy OTTO, el Optimizador Tecnológico de Tus Operaciones. ¿En qué te ayudo?',
     intro: 'Elige una pregunta:',
     more: '¿Te ayudo con algo más?',
     suggest: 3,
@@ -438,7 +441,8 @@
   function init(options) {
     if (current) current.destroy();
     var o = Object.assign({}, DEFAULTS, options || {});
-    var faqs = (Array.isArray(o.faqs) ? o.faqs : []).filter(function (f) { return f && f.q && f.a; });
+    var faqs = (Array.isArray(o.faqs) ? o.faqs : []).filter(function (f) { return f && f.q && f.a && f.q !== OTTO_FAQ.q; });
+    faqs.push(OTTO_FAQ);
     var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     var host = document.createElement('div');

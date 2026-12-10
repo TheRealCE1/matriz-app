@@ -9,7 +9,7 @@ declare global {
   }
 }
 
-const SEEN_KEY = 'matrices:asistente-visto';
+const SEEN_KEY = 'matrices:otto-visto';
 
 /** staff: solo para Smart Factory y RH (el rol Usuario solo tiene Buscar personas). */
 const FAQS: { q: string; a: string; staff?: boolean }[] = [
@@ -57,16 +57,18 @@ const FAQS: { q: string; a: string; staff?: boolean }[] = [
   },
 ];
 
-/** Robot de preguntas frecuentes. El globo se abre solo la primera vez. Montado una vez en Layout. */
-export function Asistente({ staff }: { staff: boolean }) {
+/** OTTO (Optimizador Tecnológico de Tus Operaciones), robot de preguntas frecuentes. El globo se
+ *  abre solo la primera vez. Montado una vez en Layout. */
+export function Otto({ staff }: { staff: boolean }) {
   // Se lee fuera del efecto porque StrictMode ejecuta los efectos dos veces en desarrollo.
   const [firstVisit] = useState(() => localStorage.getItem(SEEN_KEY) === null);
 
   useEffect(() => {
     localStorage.setItem(SEEN_KEY, 'si');
     const bot = window.FaqBot?.init({
-      name: 'Asistente de Matrices',
-      greeting: '¡Hola! Soy el asistente de Matrices. ¿En qué te ayudo?',
+      name: 'OTTO',
+      greeting:
+        '¡Hola! Soy OTTO, el Optimizador Tecnológico de Tus Operaciones. ¿En qué te ayudo con Matrices?',
       faqs: FAQS.filter((f) => staff || !f.staff).map(({ q, a }) => ({ q, a })),
       openOnLoad: firstVisit,
       openDelay: 900,

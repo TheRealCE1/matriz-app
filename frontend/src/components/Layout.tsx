@@ -21,7 +21,7 @@ import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { ROLE_LABEL, type Role, STAFF } from '../../../shared/schemas.ts';
 import { useAuth } from '../hooks/useAuth.tsx';
 import styles from '../pages/admin/admin.module.css';
-import { Asistente } from './Asistente.tsx';
+import { Otto } from './Otto.tsx';
 import { Header } from './Header.tsx';
 import { Spinner } from './StateViews.tsx';
 import { useToast } from './Toast.tsx';
@@ -196,7 +196,7 @@ export function Layout() {
       <main id="contenido" className={styles.main} tabIndex={-1}>
         <Outlet />
       </main>
-      <Asistente staff={staff} />
+      <Otto staff={staff} />
     </>
   );
 }
